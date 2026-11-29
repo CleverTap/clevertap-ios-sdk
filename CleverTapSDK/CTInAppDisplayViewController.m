@@ -181,15 +181,11 @@
 
 - (void)updateWindowFrame {
     if (@available(iOS 13, tvOS 13.0, *)) {
-        NSSet *connectedScenes = [CTUIUtils getSharedApplication].connectedScenes;
-        for (UIScene *scene in connectedScenes) {
-            if (scene.activationState == UISceneActivationStateForegroundActive && [scene isKindOfClass:[UIWindowScene class]]) {
-                UIWindowScene *windowScene = (UIWindowScene *)scene;
-                
-                CGRect windowFrame = [self windowSceneFrame:windowScene];
-                self.window.frame = windowFrame;
-                break;
-            }
+        // The scene the window is in, see presentationScene. With two app windows side by
+        // side, the first active scene in connectedScenes can be the other one.
+        UIWindowScene *windowScene = [self presentationScene];
+        if (windowScene) {
+            self.window.frame = [self windowSceneFrame:windowScene];
         }
     } else {
         CGRect windowFrame = [self windowFrame];
@@ -228,8 +224,14 @@ API_AVAILABLE(ios(13.0), tvos(13.0)) {
         [self loadView];
         [self viewDidLoad];
         self.transitionSize = CGSizeZero;
-    } completion:nil];
+    } completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+        [self transitionDidSettle];
+    }];
     [super viewWillTransitionToSize:size withTransitionCoordinator:coordinator];
+}
+
+- (void)transitionDidSettle {
+    // For subclasses.
 }
 
 - (CGRect)inAppContainerBounds {
@@ -357,49 +359,35 @@ API_AVAILABLE(ios(13.0), tvos(13.0)) {
     NSAssert(false, @"Override in sub-class");
 }
 
+// Sized from the scene passed in, which is the one the in-app window is in.
 - (CGRect)windowSceneFrame:(UIWindowScene *)windowScene  API_AVAILABLE(ios(13.0), tvos(13.0)) {
-    NSSet *connectedScenes = [CTUIUtils getSharedApplication].connectedScenes;
-    CGRect frame = windowScene.coordinateSpace.bounds;
+    CGRect sceneBounds = windowScene.coordinateSpace.bounds;
+    float aspectRatio = self.notification.aspectRatio;
+    float percent = self.notification.widthPercent;
     
-    for (UIScene *scene in connectedScenes) {
-        if (scene.activationState == UISceneActivationStateForegroundActive &&
-            [scene isKindOfClass:[UIWindowScene class]]) {
-            
-            UIWindowScene *activeWindowScene = (UIWindowScene *)scene; // Avoid shadowing the parameter
-            
-            float aspectRatio = self.notification.aspectRatio;
-            float percent = self.notification.widthPercent;
-            
-            float safeAreaTop = activeWindowScene.windows.firstObject.safeAreaInsets.top;
-            float inAppWidth = activeWindowScene.coordinateSpace.bounds.size.width;
-            float inAppHeight = activeWindowScene.coordinateSpace.bounds.size.height;
-            
-            inAppWidth = ceil(inAppWidth * (percent / 100.0));
-            
-            if (aspectRatio > 0.0) {
-                inAppHeight = safeAreaTop + (inAppWidth / aspectRatio);
-                float screenHeight = activeWindowScene.coordinateSpace.bounds.size.height;
-                if (inAppHeight > screenHeight) {
-                    inAppHeight = screenHeight;
-                }
-            }
-            CGFloat originY = (activeWindowScene.coordinateSpace.bounds.size.height - inAppHeight);
-            
-            switch (self.notification.position) {
-                case CLTAP_INAPP_POSITION_TOP:
-                    frame = CGRectMake(0, 0, inAppWidth, inAppHeight);
-                    break;
-                case CLTAP_INAPP_POSITION_BOTTOM:
-                    frame = CGRectMake(0, originY, inAppWidth, inAppHeight);
-                    break;
-                default:
-                    frame = activeWindowScene.coordinateSpace.bounds;
-                    break;
-            }
-            break; // Stop looping after finding the first active foreground scene
+    float safeAreaTop = windowScene.windows.firstObject.safeAreaInsets.top;
+    float inAppWidth = sceneBounds.size.width;
+    float inAppHeight = sceneBounds.size.height;
+    
+    inAppWidth = ceil(inAppWidth * (percent / 100.0));
+    
+    if (aspectRatio > 0.0) {
+        inAppHeight = safeAreaTop + (inAppWidth / aspectRatio);
+        float screenHeight = sceneBounds.size.height;
+        if (inAppHeight > screenHeight) {
+            inAppHeight = screenHeight;
         }
     }
-    return frame;
+    CGFloat originY = (sceneBounds.size.height - inAppHeight);
+    
+    switch (self.notification.position) {
+        case CLTAP_INAPP_POSITION_TOP:
+            return CGRectMake(0, 0, inAppWidth, inAppHeight);
+        case CLTAP_INAPP_POSITION_BOTTOM:
+            return CGRectMake(0, originY, inAppWidth, inAppHeight);
+        default:
+            return sceneBounds;
+    }
 }
 
 - (CGRect)windowFrame {

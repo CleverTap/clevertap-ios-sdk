@@ -25,6 +25,7 @@ typedef enum {
 @interface CTInAppHTMLViewController () <WKNavigationDelegate,  UIGestureRecognizerDelegate> {
     WKWebView *webView;
     CTDismissButton *_closeButton;
+    UIEdgeInsets _layoutSafeAreaInsets;
     kWRSlideStatus _currentStatus;
     CleverTapJSInterface *_jsInterface;
     BOOL _webViewLoaded;
@@ -206,8 +207,12 @@ typedef enum {
     // on a closed foldable). Equal side insets (landscape notch) are ignored, as before.
     UIEdgeInsets safeAreaInsets = UIEdgeInsetsZero;
     if (@available(iOS 11.0, *)) {
-        safeAreaInsets = [CTInAppDisplayViewController insetsIgnoringEvenSides:[self inAppSafeAreaInsets]];
+        _layoutSafeAreaInsets = [self inAppSafeAreaInsets];
+        safeAreaInsets = [CTInAppDisplayViewController insetsIgnoringEvenSides:_layoutSafeAreaInsets];
     }
+    // This runs again from transitionDidSettle, so drop the button from the last run.
+    [_closeButton removeFromSuperview];
+    _closeButton = nil;
     CGFloat availableWidth = containerSize.width - safeAreaInsets.left - safeAreaInsets.right;
     boolean_t fixedWidth = false, fixedHeight = false;
     BOOL usesSafeAreaHeight = NO;
@@ -233,7 +238,7 @@ typedef enum {
             // Get the safe area insets
             UIEdgeInsets safeInsets = UIEdgeInsetsZero;
             if (@available(iOS 11.0, *)) {
-                safeInsets = [self inAppSafeAreaInsets];
+                safeInsets = _layoutSafeAreaInsets;
             }
             else {
 #pragma clang diagnostic push
@@ -346,6 +351,20 @@ typedef enum {
     }
     if (!fixedHeight) {
         webView.autoresizingMask = webView.autoresizingMask | UIViewAutoresizingFlexibleHeight;
+    }
+}
+
+// Rotating an unfolded foldable moves the system strip, and the app window can still
+// report the old safe area when the web view is sized. Size it again if that changed,
+// or the web view and close button end up under the strip.
+- (void)transitionDidSettle {
+    if (!webView || [self isInAppAdvancedBuilder]) {
+        return;
+    }
+    if (@available(iOS 11.0, *)) {
+        if (!UIEdgeInsetsEqualToEdgeInsets(_layoutSafeAreaInsets, [self inAppSafeAreaInsets])) {
+            [self updateWebView];
+        }
     }
 }
 

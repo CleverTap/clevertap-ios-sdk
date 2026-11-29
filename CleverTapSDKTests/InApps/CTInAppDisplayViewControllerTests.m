@@ -28,6 +28,7 @@
 @interface CTInAppDisplayViewController (SafeAreaTests)
 - (void)keepContainerInsideSafeArea:(UIView *)containerView closeButton:(UIView *)closeButton;
 - (UIWindowScene *)presentationScene;
+- (CGRect)windowSceneFrame:(UIWindowScene *)windowScene;
 - (CGRect)inAppContainerBounds;
 - (UIEdgeInsets)inAppSafeAreaInsets;
 - (void)showFromWindow:(BOOL)animated;
@@ -38,6 +39,24 @@
 @interface CTInAppHTMLViewController (CloseButtonTests)
 + (CGFloat)closeButtonX:(CGFloat)x width:(CGFloat)width containerWidth:(CGFloat)containerWidth leadingInset:(CGFloat)leadingInset trailingInset:(CGFloat)trailingInset;
 + (CGFloat)fixedWidth:(CGFloat)width cappedToAvailableWidth:(CGFloat)availableWidth;
+@end
+
+@interface CTInAppHTMLViewController (TransitionTests)
+- (void)transitionDidSettle;
+@end
+
+// An HTML in-app in a fixed 951 x 669 container, with a safe area the test can change.
+@interface CTInAppHTMLViewControllerFixedSafeArea : CTInAppHTMLViewController
+@property (nonatomic, assign) UIEdgeInsets testSafeAreaInsets;
+@end
+
+@implementation CTInAppHTMLViewControllerFixedSafeArea
+- (CGRect)inAppContainerBounds {
+    return CGRectMake(0, 0, 951, 669);
+}
+- (UIEdgeInsets)inAppSafeAreaInsets {
+    return self.testSafeAreaInsets;
+}
 @end
 
 // Stands in for a PiP window on a screen the system rotates itself (a foldable's inner screen).
@@ -505,6 +524,59 @@
 
     XCTAssertEqualWithAccuracy(CGRectGetMidX(center.frame), 437.0, 0.5);
     XCTAssertEqualWithAccuracy(CGRectGetMidY(center.frame), 201.0, 0.5);
+}
+
+// Rotating an unfolded foldable with a full screen HTML in-app showing: the web view is
+// first sized with the portrait safe area, then has to move out of the side strip.
+- (void)testHTMLWebViewIsSizedAgainWhenSafeAreaChangesAfterTransition {
+    NSDictionary *inApp = @{ @"ti": @1, @"d": @{ @"html": @"<p>full</p>" },
+                             @"w": @{ @"pos": @"c", @"xp": @100, @"yp": @100, @"dk": @NO, @"sc": @YES } };
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
+    XCTAssertNil(notification.error);
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
+    CTInAppHTMLViewControllerFixedSafeArea *controller = [[CTInAppHTMLViewControllerFixedSafeArea alloc] initWithNotification:notification config:config];
+    controller.testSafeAreaInsets = UIEdgeInsetsMake(82, 0, 34, 0);
+    [controller loadViewIfNeeded];
+
+    UIView *webView = [controller.view viewWithTag:188293];
+    XCTAssertNotNil(webView);
+    XCTAssertTrue(CGRectEqualToRect(webView.frame, CGRectMake(0, 82, 951, 553)), @"%@", NSStringFromCGRect(webView.frame));
+
+    // Same safe area: nothing moves and no second close button is added.
+    [controller transitionDidSettle];
+    XCTAssertTrue(CGRectEqualToRect(webView.frame, CGRectMake(0, 82, 951, 553)), @"%@", NSStringFromCGRect(webView.frame));
+
+    controller.testSafeAreaInsets = UIEdgeInsetsMake(0, 0, 34, 84);
+    [controller transitionDidSettle];
+    XCTAssertTrue(CGRectEqualToRect(webView.frame, CGRectMake(0, 0, 867, 635)), @"%@", NSStringFromCGRect(webView.frame));
+
+    NSUInteger closeButtons = 0;
+    for (UIView *subview in controller.view.subviews) {
+        if ([subview isKindOfClass:[UIControl class]]) {
+            closeButtons++;
+            XCTAssertLessThanOrEqual(CGRectGetMaxX(subview.frame), 867.0, @"%@", NSStringFromCGRect(subview.frame));
+        }
+    }
+    XCTAssertEqual(closeButtons, 1);
+}
+
+// With two app windows side by side, the AIB window must be sized for the scene it is in,
+// not for the first active scene in connectedScenes.
+- (void)testAIBWindowFrameUsesTheSceneItIsGiven {
+    id coordinateSpace = OCMProtocolMock(@protocol(UICoordinateSpace));
+    OCMStub([coordinateSpace bounds]).andReturn(CGRectMake(0, 0, 500, 800));
+    id scene = OCMClassMock([UIWindowScene class]);
+    OCMStub([scene coordinateSpace]).andReturn(coordinateSpace);
+    OCMStub([scene windows]).andReturn(@[]);
+
+    NSDictionary *inApp = @{ @"ti": @1, @"d": @{ @"html": @"<p>banner</p>" },
+                             @"w": @{ @"pos": @"t", @"xp": @100, @"yp": @30, @"dk": @NO, @"sc": @NO, @"aspectRatio": @5 } };
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
+    XCTAssertNil(notification.error);
+    CTInAppDisplayViewControllerMock *controller = [[CTInAppDisplayViewControllerMock alloc] initWithNotification:notification];
+
+    CGRect frame = [controller windowSceneFrame:scene];
+    XCTAssertTrue(CGRectEqualToRect(frame, CGRectMake(0, 0, 500, 100)), @"frame %@", NSStringFromCGRect(frame));
 }
 
 @end

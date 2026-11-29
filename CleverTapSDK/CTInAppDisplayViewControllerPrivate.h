@@ -50,6 +50,10 @@
 // Safe area insets of that same scene, so they match inAppContainerBounds.
 - (UIEdgeInsets)inAppSafeAreaInsets;
 
+// Called when a rotation or resize has finished. The layout done while it ran can have
+// used the old safe area, so a subclass that sizes from inAppSafeAreaInsets checks again here.
+- (void)transitionDidSettle;
+
 // Keeps an aspect-ratio container, and the close button on its corner, inside the
 // safe area on screens shorter or narrower than the xib expects.
 - (void)keepContainerInsideSafeArea:(UIView *)containerView closeButton:(UIView *)closeButton;
