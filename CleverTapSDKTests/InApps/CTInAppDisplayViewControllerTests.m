@@ -39,23 +39,32 @@
 @interface CTInAppHTMLViewController (CloseButtonTests)
 + (CGFloat)closeButtonX:(CGFloat)x width:(CGFloat)width containerWidth:(CGFloat)containerWidth leadingInset:(CGFloat)leadingInset trailingInset:(CGFloat)trailingInset;
 + (CGFloat)fixedWidth:(CGFloat)width cappedToAvailableWidth:(CGFloat)availableWidth;
++ (BOOL)topSafeAreaIsMostlyOutsideStatusBar:(CGFloat)topInset statusBarHeight:(CGFloat)statusBarHeight;
 @end
 
 @interface CTInAppHTMLViewController (TransitionTests)
 - (void)transitionDidSettle;
 @end
 
-// An HTML in-app in a fixed 951 x 669 container, with a safe area the test can change.
+// An HTML in-app in a fixed container (951 x 669 unless set), with a safe area the test can change.
 @interface CTInAppHTMLViewControllerFixedSafeArea : CTInAppHTMLViewController
 @property (nonatomic, assign) UIEdgeInsets testSafeAreaInsets;
+@property (nonatomic, assign) CGSize testContainerSize;
+@property (nonatomic, assign) CGFloat testStatusBarHeight;
 @end
 
 @implementation CTInAppHTMLViewControllerFixedSafeArea
 - (CGRect)inAppContainerBounds {
+    if (self.testContainerSize.width > 0) {
+        return CGRectMake(0, 0, self.testContainerSize.width, self.testContainerSize.height);
+    }
     return CGRectMake(0, 0, 951, 669);
 }
 - (UIEdgeInsets)inAppSafeAreaInsets {
     return self.testSafeAreaInsets;
+}
+- (CGFloat)inAppStatusBarHeight {
+    return self.testStatusBarHeight;
 }
 @end
 
@@ -558,6 +567,109 @@
         }
     }
     XCTAssertEqual(closeButtons, 1);
+}
+
+// On a regular notched iPhone a top HTML banner keeps its close button on the web view's
+// corner. Moving it below the top safe area is only for full height in-apps.
+- (void)testHTMLTopBannerCloseButtonStaysOnWebViewCornerOnNotchedIPhone {
+    NSDictionary *inApp = @{ @"ti": @1, @"d": @{ @"html": @"<p>banner</p>" },
+                             @"w": @{ @"pos": @"t", @"xp": @90, @"yp": @30, @"dk": @NO, @"sc": @YES } };
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
+    XCTAssertNil(notification.error);
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
+    CTInAppHTMLViewControllerFixedSafeArea *controller = [[CTInAppHTMLViewControllerFixedSafeArea alloc] initWithNotification:notification config:config];
+    // iPhone 17 Pro in portrait.
+    controller.testContainerSize = CGSizeMake(402, 874);
+    controller.testSafeAreaInsets = UIEdgeInsetsMake(62, 0, 34, 0);
+    controller.testStatusBarHeight = 54;
+    [controller loadViewIfNeeded];
+
+    UIView *webView = [controller.view viewWithTag:188293];
+    XCTAssertNotNil(webView);
+    XCTAssertEqualWithAccuracy(webView.frame.origin.y, 40.0, 0.01, @"%@", NSStringFromCGRect(webView.frame));
+
+    UIView *closeButton = nil;
+    for (UIView *subview in controller.view.subviews) {
+        if ([subview isKindOfClass:[UIControl class]]) {
+            closeButton = subview;
+        }
+    }
+    XCTAssertNotNil(closeButton);
+    // Half the button above the web view's top edge, as on master: 40 - 20.
+    XCTAssertEqualWithAccuracy(closeButton.frame.origin.y, 20.0, 0.01, @"%@", NSStringFromCGRect(closeButton.frame));
+}
+
+// On an unfolded iPhone Duo the clock pill covers the top right corner below a 2 pt status
+// bar, so a centred HTML in-app's close button has to move below the top safe area.
+- (void)testHTMLCloseButtonMovesBelowClockPillOnUnfoldedFoldable {
+    NSDictionary *inApp = @{ @"ti": @1, @"d": @{ @"html": @"<p>centred</p>" },
+                             @"w": @{ @"pos": @"c", @"xp": @90, @"yp": @95, @"dk": @NO, @"sc": @YES } };
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
+    XCTAssertNil(notification.error);
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
+    CTInAppHTMLViewControllerFixedSafeArea *controller = [[CTInAppHTMLViewControllerFixedSafeArea alloc] initWithNotification:notification config:config];
+    // iPhone Duo unfolded, portrait.
+    controller.testContainerSize = CGSizeMake(669, 951);
+    controller.testSafeAreaInsets = UIEdgeInsetsMake(82, 0, 34, 0);
+    controller.testStatusBarHeight = 2;
+    [controller loadViewIfNeeded];
+
+    UIView *closeButton = nil;
+    for (UIView *subview in controller.view.subviews) {
+        if ([subview isKindOfClass:[UIControl class]]) {
+            closeButton = subview;
+        }
+    }
+    XCTAssertNotNil(closeButton);
+    XCTAssertGreaterThanOrEqual(closeButton.frame.origin.y, 82.0, @"%@", NSStringFromCGRect(closeButton.frame));
+}
+
+// Unfolding with the in-app showing: the first layout can read the new safe area with a stale
+// status bar height, which puts the close button under the clock pill. Once the transition
+// settles with the real status bar height, the button has to move below the pill.
+- (void)testHTMLCloseButtonMovesBelowClockPillWhenStatusBarSettlesAfterTransition {
+    NSDictionary *inApp = @{ @"ti": @1, @"d": @{ @"html": @"<p>centred</p>" },
+                             @"w": @{ @"pos": @"c", @"xp": @90, @"yp": @95, @"dk": @NO, @"sc": @YES } };
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
+    XCTAssertNil(notification.error);
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
+    CTInAppHTMLViewControllerFixedSafeArea *controller = [[CTInAppHTMLViewControllerFixedSafeArea alloc] initWithNotification:notification config:config];
+    controller.testContainerSize = CGSizeMake(669, 951);
+    controller.testSafeAreaInsets = UIEdgeInsetsMake(82, 0, 34, 0);
+    controller.testStatusBarHeight = 54;
+    [controller loadViewIfNeeded];
+
+    UIView *closeButton = nil;
+    for (UIView *subview in controller.view.subviews) {
+        if ([subview isKindOfClass:[UIControl class]]) {
+            closeButton = subview;
+        }
+    }
+    XCTAssertLessThan(closeButton.frame.origin.y, 82.0, @"%@", NSStringFromCGRect(closeButton.frame));
+
+    // Same safe area, real status bar height.
+    controller.testStatusBarHeight = 2;
+    [controller transitionDidSettle];
+
+    NSUInteger closeButtons = 0;
+    for (UIView *subview in controller.view.subviews) {
+        if ([subview isKindOfClass:[UIControl class]]) {
+            closeButtons++;
+            closeButton = subview;
+        }
+    }
+    XCTAssertEqual(closeButtons, 1);
+    XCTAssertGreaterThanOrEqual(closeButton.frame.origin.y, 82.0, @"%@", NSStringFromCGRect(closeButton.frame));
+}
+
+- (void)testTopSafeAreaIsMostlyOutsideStatusBar {
+    // Unfolded iPhone Duo, portrait.
+    XCTAssertTrue([CTInAppHTMLViewController topSafeAreaIsMostlyOutsideStatusBar:82 statusBarHeight:2]);
+    // iPhone 17 Pro, portrait.
+    XCTAssertFalse([CTInAppHTMLViewController topSafeAreaIsMostlyOutsideStatusBar:62 statusBarHeight:54]);
+    // Phone without a notch, and any phone in landscape.
+    XCTAssertFalse([CTInAppHTMLViewController topSafeAreaIsMostlyOutsideStatusBar:20 statusBarHeight:20]);
+    XCTAssertFalse([CTInAppHTMLViewController topSafeAreaIsMostlyOutsideStatusBar:0 statusBarHeight:0]);
 }
 
 // With two app windows side by side, the AIB window must be sized for the scene it is in,

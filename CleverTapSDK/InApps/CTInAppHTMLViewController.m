@@ -26,6 +26,7 @@ typedef enum {
     WKWebView *webView;
     CTDismissButton *_closeButton;
     UIEdgeInsets _layoutSafeAreaInsets;
+    CGFloat _layoutStatusBarHeight;
     kWRSlideStatus _currentStatus;
     CleverTapJSInterface *_jsInterface;
     BOOL _webViewLoaded;
@@ -201,6 +202,25 @@ typedef enum {
     return availableWidth > 0 ? MIN(width, availableWidth) : width;
 }
 
+// YES when most of the top safe area is not the status bar. On an unfolded iPhone Duo the
+// clock sits in a pill the status bar does not cover (status bar 2, safe area 82), and a
+// close button under the pill gets no taps. A notched iPhone's status bar fills most of its
+// safe area (54 of 62), so its close button keeps its old place.
++ (BOOL)topSafeAreaIsMostlyOutsideStatusBar:(CGFloat)topInset statusBarHeight:(CGFloat)statusBarHeight {
+    return topInset > 0 && statusBarHeight < topInset / 2.0;
+}
+
+- (CGFloat)inAppStatusBarHeight {
+    if (@available(iOS 13.0, *)) {
+        UIWindowScene *windowScene = [self presentationScene] ?: [CTUIUtils getKeyWindow].windowScene;
+        return windowScene.statusBarManager.statusBarFrame.size.height;
+    }
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+    return [[CTUIUtils getSharedApplication] statusBarFrame].size.height;
+#pragma clang diagnostic pop
+}
+
 - (void)updateWebView {
     CGSize containerSize = [self inAppContainerBounds].size;
     // Keep the web view and close button clear of an inset on one side (the status strip
@@ -275,16 +295,8 @@ typedef enum {
     
     CGSize screenSize = containerSize;
     char pos = self.notification.position;
-    CGFloat statusBarFrameHeight = 0.0;
-    if (@available(iOS 13.0, *)) {
-        UIWindowScene *windowScene = [self presentationScene] ?: [CTUIUtils getKeyWindow].windowScene;
-        statusBarFrameHeight = windowScene.statusBarManager.statusBarFrame.size.height;
-    } else {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-        statusBarFrameHeight = [[CTUIUtils getSharedApplication] statusBarFrame].size.height;
-#pragma clang diagnostic pop
-    }
+    CGFloat statusBarFrameHeight = [self inAppStatusBarHeight];
+    _layoutStatusBarHeight = statusBarFrameHeight;
     CGFloat statusBarHeight = self.notification.heightPercent == 100.0 ? statusBarFrameHeight : 0.0;
     
     int extra = (int) (self.notification.showClose ? (self.notification.heightPercent == 100.0 ? (CLTAP_INAPP_CLOSE_IV_WIDTH) :  CLTAP_INAPP_CLOSE_IV_WIDTH / 2.0f) : 0.0f);
@@ -334,9 +346,13 @@ typedef enum {
         _closeButton = [CTDismissButton new];
         [_closeButton addTarget:self action:@selector(tappedDismiss) forControlEvents:UIControlEventTouchUpInside];
         CGFloat closeButtonY = self.notification.heightPercent == 100.0 ? statusBarHeight : (frame.origin.y - extra);
-        // The top safe area can be taller than the status bar (for example on an unfolded
-        // foldable), so keep the close button below it or system UI covers it.
-        closeButtonY = MAX(closeButtonY, safeAreaInsets.top);
+        // Keep the close button below the top safe area when system UI there would cover it:
+        // a full height in-app puts it at the status bar height, and on an unfolded foldable
+        // the clock pill sits below the status bar. Otherwise it stays on the web view's corner.
+        if (self.notification.heightPercent == 100.0 ||
+            [CTInAppHTMLViewController topSafeAreaIsMostlyOutsideStatusBar:safeAreaInsets.top statusBarHeight:statusBarFrameHeight]) {
+            closeButtonY = MAX(closeButtonY, safeAreaInsets.top);
+        }
         CGFloat closeButtonX = [CTInAppHTMLViewController closeButtonX:frame.origin.x + frame.size.width - extra
                                                                  width:CLTAP_INAPP_CLOSE_IV_WIDTH
                                                         containerWidth:containerSize.width
@@ -354,15 +370,16 @@ typedef enum {
     }
 }
 
-// Rotating an unfolded foldable moves the system strip, and the app window can still
-// report the old safe area when the web view is sized. Size it again if that changed,
-// or the web view and close button end up under the strip.
+// Rotating or unfolding a foldable moves the system strip and clock pill, and during the
+// transition the app window can still report the old safe area or status bar height.
+// Size again if either changed, or the web view and close button end up under them.
 - (void)transitionDidSettle {
     if (!webView || [self isInAppAdvancedBuilder]) {
         return;
     }
     if (@available(iOS 11.0, *)) {
-        if (!UIEdgeInsetsEqualToEdgeInsets(_layoutSafeAreaInsets, [self inAppSafeAreaInsets])) {
+        if (!UIEdgeInsetsEqualToEdgeInsets(_layoutSafeAreaInsets, [self inAppSafeAreaInsets]) ||
+            _layoutStatusBarHeight != [self inAppStatusBarHeight]) {
             [self updateWebView];
         }
     }
