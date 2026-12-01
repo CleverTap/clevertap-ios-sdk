@@ -691,4 +691,80 @@
     XCTAssertTrue(CGRectEqualToRect(frame, CGRectMake(0, 0, 500, 100)), @"frame %@", NSStringFromCGRect(frame));
 }
 
+// An AIB header window adds the top safe area to its content height. An AIB footer window
+// is only its content height and sits on the bottom edge, with no room for the home indicator.
+- (void)testAIBFooterWindowSitsOnTheBottomEdge {
+    id coordinateSpace = OCMProtocolMock(@protocol(UICoordinateSpace));
+    OCMStub([coordinateSpace bounds]).andReturn(CGRectMake(0, 0, 500, 800));
+    id scene = OCMClassMock([UIWindowScene class]);
+    OCMStub([scene coordinateSpace]).andReturn(coordinateSpace);
+    OCMStub([scene windows]).andReturn(@[]);
+
+    for (NSString *pos in @[@"t", @"b"]) {
+        NSDictionary *inApp = @{ @"ti": @1, @"d": @{ @"html": @"<p>banner</p>" },
+                                 @"w": @{ @"pos": pos, @"xp": @100, @"yp": @30, @"dk": @NO, @"sc": @NO, @"aspectRatio": @5 } };
+        CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
+        XCTAssertNil(notification.error);
+        CTInAppDisplayViewControllerMock *controller = [[CTInAppDisplayViewControllerMock alloc] initWithNotification:notification];
+        id partial = OCMPartialMock(controller);
+        OCMStub([partial inAppSafeAreaInsets]).andReturn(UIEdgeInsetsMake(62, 0, 34, 0));
+
+        CGRect frame = [controller windowSceneFrame:scene];
+        CGRect expected = [pos isEqualToString:@"t"] ? CGRectMake(0, 0, 500, 162) : CGRectMake(0, 700, 500, 100);
+        XCTAssertTrue(CGRectEqualToRect(frame, expected), @"pos %@ frame %@", pos, NSStringFromCGRect(frame));
+        [partial stopMocking];
+    }
+}
+
+// The AIB footer web view fills its window down to the bottom edge. The header web view
+// still starts below the top safe area.
+- (void)testAIBFooterWebViewRunsToTheBottomEdge {
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
+    for (NSString *pos in @[@"t", @"b"]) {
+        NSDictionary *inApp = @{ @"ti": @1, @"d": @{ @"html": @"<p>banner</p>" },
+                                 @"w": @{ @"pos": pos, @"xp": @100, @"yp": @30, @"dk": @NO, @"sc": @NO, @"aspectRatio": @4 } };
+        CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
+        XCTAssertNil(notification.error);
+        CTInAppHTMLViewControllerFixedSafeArea *controller = [[CTInAppHTMLViewControllerFixedSafeArea alloc] initWithNotification:notification config:config];
+        controller.testContainerSize = CGSizeMake(400, 874);
+        controller.testSafeAreaInsets = UIEdgeInsetsMake(62, 0, 34, 0);
+        [controller loadViewIfNeeded];
+
+        BOOL isFooter = [pos isEqualToString:@"b"];
+        // Window heights from windowSceneFrame: content alone for a footer, content plus the top inset for a header.
+        controller.view.frame = CGRectMake(0, 0, 400, isFooter ? 100 : 162);
+        [controller.view layoutIfNeeded];
+
+        UIView *webView = [controller.view viewWithTag:188293];
+        XCTAssertNotNil(webView);
+        CGRect expected = isFooter ? CGRectMake(0, 0, 400, 100) : CGRectMake(0, 62, 400, 100);
+        XCTAssertTrue(CGRectEqualToRect(webView.frame, expected), @"pos %@ web view %@", pos, NSStringFromCGRect(webView.frame));
+    }
+}
+
+// An AIB interstitial (custom HTML with deviceSettings) covers the whole screen, top edge to
+// bottom edge. Full screen custom HTML without deviceSettings still stays inside the safe area.
+- (void)testAIBInterstitialWebViewCoversTheWholeScreen {
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
+    for (NSNumber *isAIB in @[@YES, @NO]) {
+        NSMutableDictionary *inApp = [@{ @"ti": @1, @"d": @{ @"html": @"<p>full</p>" },
+                                         @"w": @{ @"pos": @"c", @"xp": @100, @"yp": @100, @"dk": @NO, @"sc": @NO } } mutableCopy];
+        if (isAIB.boolValue) {
+            inApp[@"deviceSettings"] = @{};
+        }
+        CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
+        XCTAssertNil(notification.error);
+        CTInAppHTMLViewControllerFixedSafeArea *controller = [[CTInAppHTMLViewControllerFixedSafeArea alloc] initWithNotification:notification config:config];
+        controller.testContainerSize = CGSizeMake(402, 874);
+        controller.testSafeAreaInsets = UIEdgeInsetsMake(62, 0, 34, 0);
+        controller.testStatusBarHeight = 54;
+        [controller loadViewIfNeeded];
+
+        UIView *webView = [controller.view viewWithTag:188293];
+        XCTAssertNotNil(webView);
+        CGRect expected = isAIB.boolValue ? CGRectMake(0, 0, 402, 874) : CGRectMake(0, 62, 402, 778);
+        XCTAssertTrue(CGRectEqualToRect(webView.frame, expected), @"AIB %@ web view %@", isAIB, NSStringFromCGRect(webView.frame));
+    }
+}
+
 @end

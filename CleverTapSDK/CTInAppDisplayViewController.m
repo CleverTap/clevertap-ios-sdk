@@ -365,7 +365,9 @@ API_AVAILABLE(ios(13.0), tvos(13.0)) {
     inAppWidth = ceil(inAppWidth * (percent / 100.0));
     
     if (aspectRatio > 0.0) {
-        float edgeInset = (self.notification.position == CLTAP_INAPP_POSITION_BOTTOM) ? hostInsets.bottom : hostInsets.top;
+        // A header reserves the top safe area so it clears the status bar. A footer sits
+        // on the bottom edge of the screen, so it reserves nothing for the home indicator.
+        float edgeInset = (self.notification.position == CLTAP_INAPP_POSITION_BOTTOM) ? 0 : hostInsets.top;
         inAppHeight = edgeInset + (inAppWidth / aspectRatio);
         float screenHeight = sceneBounds.size.height;
         if (inAppHeight > screenHeight) {

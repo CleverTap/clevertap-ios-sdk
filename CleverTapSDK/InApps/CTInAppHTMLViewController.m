@@ -172,12 +172,12 @@ typedef enum {
                 }
             }
             CGFloat topInset = (pos == CLTAP_INAPP_POSITION_TOP) ? hostInsets.top : 0;
-            CGFloat bottomInset = (pos == CLTAP_INAPP_POSITION_BOTTOM) ? hostInsets.bottom : 0;
+            // A footer runs to the bottom edge of its window, which sits on the screen edge.
             [NSLayoutConstraint activateConstraints:@[
                 [webView.topAnchor constraintEqualToAnchor:self.view.topAnchor constant:topInset],
                 [webView.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor],
                 [webView.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor],
-                [webView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor constant:-bottomInset]
+                [webView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
             ]];
             return;
         }
@@ -232,6 +232,14 @@ typedef enum {
     return topInset > 0 && statusBarHeight < topInset / 2.0;
 }
 
+// Advanced Builder interstitials are sent as custom HTML without an aspect ratio,
+// so they are told apart from regular custom HTML by the deviceSettings key.
+- (BOOL)isAdvancedBuilderFullScreen {
+    id deviceSettings = self.notification.jsonDescription[CLTAP_INAPP_DEVICE_SETTINGS];
+    return [deviceSettings isKindOfClass:[NSDictionary class]]
+        && self.notification.position == CLTAP_INAPP_POSITION_CENTER;
+}
+
 - (CGFloat)inAppStatusBarHeight {
     UIWindowScene *windowScene = [self presentationScene] ?: [CTUIUtils getKeyWindow].windowScene;
     return windowScene.statusBarManager.statusBarFrame.size.height;
@@ -268,7 +276,14 @@ typedef enum {
         fixedHeight = true;
     } else {
         float percent = self.notification.heightPercent;
-        if (percent == 100.0) {
+        if (percent == 100.0 && [self isAdvancedBuilderFullScreen]) {
+            // Advanced Builder full screen templates draw their own overlay, so the web view
+            // covers the whole screen, including the status bar and home indicator areas.
+            // The container is the in-app's own scene, which on a foldable can differ from
+            // the main screen.
+            size.height = (CGFloat) ceil(containerSize.height);
+        }
+        else if (percent == 100.0) {
             // Get the safe area insets
             UIEdgeInsets safeInsets = UIEdgeInsetsZero;
             if (@available(iOS 11.0, *)) {
