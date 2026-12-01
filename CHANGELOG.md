@@ -1,6 +1,11 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+### [Version 7.9.2](https://github.com/CleverTap/clevertap-ios-sdk/releases/tag/7.9.2) (December 1, 2026)
+#### Fixed
+- Fixes In-App layouts on foldable iPhones such as iPhone Duo to fit the active screen and avoid system UI. HTML In-Apps now resize correctly on rotation and unfolding, with close buttons positioned safely.
+- Fixes Advanced Builder header and footer In-Apps so their content stays clear of the status bar and home indicator.
+
 ### [Version 7.9.1](https://github.com/CleverTap/clevertap-ios-sdk/releases/tag/7.9.1) (October 30, 2026)
 #### Added
 - **Xcode 27 and iOS 27 support:** The SDK builds with Xcode 27 and runs on iOS 27, tvOS 27 and watchOS 27.
