@@ -288,26 +288,6 @@
     XCTAssertEqualWithAccuracy(CGRectGetMidY(container.frame), CGRectGetMidY(root.bounds), 0.5);
 }
 
-- (void)testKeepContainerInsideSafeAreaIgnoresHiddenCloseButton {
-    XCTSkipIf([[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPad,
-              @"The helper only applies to the phone layouts.");
-    NSDictionary<NSString *, UIView *> *views = [self interstitialLayoutInViewOfSize:CGSizeMake(400, 400)];
-    UIView *root = views[@"root"];
-    UIView *container = views[@"container"];
-    UIView *closeButton = views[@"closeButton"];
-    closeButton.hidden = YES;
-    self.viewController.view = root;
-
-    [self.viewController keepContainerInsideSafeArea:container closeButton:closeButton];
-    [root setNeedsLayout];
-    [root layoutIfNeeded];
-
-    // A visible button would hold the container 15pt below the top, so 370pt tall.
-    XCTAssertTrue(CGRectContainsRect(root.bounds, container.frame), @"container %@", NSStringFromCGRect(container.frame));
-    XCTAssertEqualWithAccuracy(container.frame.size.height, 400, 0.5);
-    XCTAssertEqualWithAccuracy(container.frame.size.height, container.frame.size.width * 1.78, 0.5);
-}
-
 - (void)testKeepContainerInsideSafeAreaLeavesFittingLayoutUnchanged {
     XCTSkipIf([[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPad,
               @"The helper only applies to the phone layouts.");

@@ -164,9 +164,8 @@
         [containerView.centerYAnchor constraintEqualToAnchor:rootView.centerYAnchor].active = YES;
     }
     // The close button overhangs the container's top trailing corner, so on those
-    // two sides it is the button that has to stay inside. A hidden button counts as
-    // absent, or the container would shrink to make room for a button nobody sees.
-    BOOL hasCloseButton = closeButton && !closeButton.hidden && closeButton != rootView && [closeButton isDescendantOfView:rootView];
+    // two sides it is the button that has to stay inside.
+    BOOL hasCloseButton = closeButton && closeButton != rootView && [closeButton isDescendantOfView:rootView];
     UIView *topTrailingView = hasCloseButton ? closeButton : containerView;
     [NSLayoutConstraint activateConstraints:@[
         [topTrailingView.topAnchor constraintGreaterThanOrEqualToAnchor:safeArea.topAnchor],
