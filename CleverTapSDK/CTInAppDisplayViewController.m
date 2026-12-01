@@ -166,14 +166,17 @@ API_AVAILABLE(ios(13.0), tvos(13.0)) {
             float aspectRatio = self.notification.aspectRatio;
             float percent = self.notification.widthPercent;
             
-            float safeAreaTop = activeWindowScene.windows.firstObject.safeAreaInsets.top;
             float inAppWidth = activeWindowScene.coordinateSpace.bounds.size.width;
             float inAppHeight = activeWindowScene.coordinateSpace.bounds.size.height;
             
             inAppWidth = ceil(inAppWidth * (percent / 100.0));
             
             if (aspectRatio > 0.0) {
-                inAppHeight = safeAreaTop + (inAppWidth / aspectRatio);
+                // The height is purely the requested aspect ratio. The safe-area
+                // top used to be added on because the web view was pinned inside
+                // the safe area and lost that much height; it now fills the
+                // window, so adding it back would overshoot.
+                inAppHeight = (inAppWidth / aspectRatio);
                 float screenHeight = activeWindowScene.coordinateSpace.bounds.size.height;
                 if (inAppHeight > screenHeight) {
                     inAppHeight = screenHeight;

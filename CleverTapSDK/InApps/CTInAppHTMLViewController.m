@@ -18,6 +18,13 @@ typedef enum {
     WRSlideCellDirectionLeft,
 } WRSlideCellDirection;
 
+// Gap between the top/right safe-area edge and the dismiss button on a
+// full-screen in-app, so it never sits under the status bar / Dynamic Island.
+#define kCTFullScreenDismissPadding 8.0f
+
+// id of the dismiss button the in-app builder emits into a creative's HTML.
+#define kCTCreativeDismissButtonId @"dismissButton"
+
 #define kMinimumVelocity  webView.frame.size.width*1.5
 #define kMinimumPan       60.0
 #define kBOUNCE_DISTANCE  0.0
@@ -81,10 +88,20 @@ typedef enum {
     _currentStatus = kWRSlideStatusNormal;
     
     // control the initial scale of the WKWebView
-    NSString *js = @"var meta = document.createElement('meta'); meta.setAttribute('name', 'viewport'); meta.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no'); document.getElementsByTagName('head')[0].appendChild(meta);";
+    // Reuse the creative's own viewport meta if it has one. Appending a second
+    // meta leaves the first one in charge, so viewport-fit=cover is ignored and
+    // every env(safe-area-inset-*) in the page resolves to 0.
+    NSString *js = @"var meta = document.querySelector('meta[name=viewport]');"
+    "if (!meta) {"
+    "  meta = document.createElement('meta');"
+    "  meta.setAttribute('name', 'viewport');"
+    "  document.getElementsByTagName('head')[0].appendChild(meta);"
+    "}"
+    "meta.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover');";
     WKUserScript *wkScript = [[WKUserScript alloc] initWithSource:js injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES];
     WKUserContentController *wkController = [[WKUserContentController alloc] init];
     [wkController addUserScript:wkScript];
+
     [wkController addUserScript:_jsInterface.versionScript];
     [wkController addScriptMessageHandler:_jsInterface name:@"clevertap"];
     WKWebViewConfiguration *wkConfig = [[WKWebViewConfiguration alloc] init];
@@ -127,6 +144,13 @@ typedef enum {
     return YES;
 }
 
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    // Insets change on rotation and when a foldable changes screen, so the
+    // page needs the new values.
+    [self pushSafeAreaInsetsToWebView];
+}
+
 - (void)loadWebView {
     CleverTapLogStaticInternal(@"%@: Loading the web view", [self class]);
     
@@ -145,12 +169,116 @@ typedef enum {
     
     if ([self isInAppAdvancedBuilder]) {
         [self configureViewAutoresizing];
+        // configureWebViewConstraints pins the advanced-builder web view to the
+        // full screen, so the SDK dismiss button has to be placed itself -
+        // updateWebView, which normally does it, does not run on this path.
+        if (self.notification.showClose) {
+            [self addFullScreenDismissButton];
+        }
     } else {
         [self updateWebView];
     }
 }
 
+// Publishes the safe-area insets to the page as CSS custom properties:
+//   --ct-safe-area-inset-top / -right / -bottom / -left
+// so a creative can keep its content and its own close button clear of the
+// status bar, Dynamic Island and home indicator while the in-app itself runs
+// edge to edge. The values are the web view's real insets in CSS pixels.
+//
+// This does not use env(safe-area-inset-*): WebKit decides whether those
+// resolve when it parses the viewport meta in the document head, and the SDK
+// only gets to touch that meta at document end, so env() stays 0 no matter what
+// viewport-fit says.
+//
+// It also nudges the creative's own dismiss button (the element the in-app
+// builder emits as #dismissButton) out from under the status bar, the Dynamic
+// Island and the landscape notch, so creatives authored before the custom
+// properties existed are correct without being re-published.
+//
+// The nudge is the smallest shift that clears the inset, plus the same padding
+// the SDK's own full-screen dismiss button uses, so the two agree. It is a
+// transform rather than a margin or an offset: the creative may anchor the
+// button with top/left or with bottom/right, and only a transform moves the box
+// whichever it is. Any transform the creative already had is kept and composed
+// with, cached on the element the first time so repeated runs stay stable.
+//
+// The measuring runs in the page and re-runs on the page's own resize event. A
+// rotation changes the insets before WebKit has relaid the document out at the
+// new width, so measuring at push time alone would read the old layout.
+- (void)pushSafeAreaInsetsToWebView {
+    if (!webView) return;
+
+    UIEdgeInsets insets = webView.safeAreaInsets;
+
+    NSString *js = [NSString stringWithFormat:
+                    @"(function(){try{"
+                    "var s=document.documentElement.style;"
+                    "s.setProperty('--ct-safe-area-inset-top','%.0fpx');"
+                    "s.setProperty('--ct-safe-area-inset-right','%.0fpx');"
+                    "s.setProperty('--ct-safe-area-inset-bottom','%.0fpx');"
+                    "s.setProperty('--ct-safe-area-inset-left','%.0fpx');"
+                    "if(!window.__ctFitDismissButton){"
+                    "window.__ctFitDismissButton=function(){try{"
+                    "var d=document.getElementById('%@');if(!d)return;"
+                    "var v=getComputedStyle(document.documentElement);"
+                    "var g=function(n){return parseFloat(v.getPropertyValue(n))||0;};"
+                    "var t=g('--ct-safe-area-inset-top'),r=g('--ct-safe-area-inset-right'),"
+                    "l=g('--ct-safe-area-inset-left'),p=%.0f;"
+                    "var b=d.getAttribute('data-ct-base-transform');"
+                    "if(b===null){b=getComputedStyle(d).transform;if(b==='none')b='';"
+                    "d.setAttribute('data-ct-base-transform',b);}"
+                    "d.style.transform=b;"
+                    "var c=d.getBoundingClientRect(),w=document.documentElement.clientWidth;"
+                    "var y=(t>0&&c.top<t)?(t-c.top)+p:0,x=0;"
+                    "if(r>0&&c.right>w-r){x=-((c.right-(w-r))+p);}"
+                    "if(l>0&&c.left<l){x=(l-c.left)+p;}"
+                    "if(x||y){d.style.transform='translate('+x+'px,'+y+'px) '+b;}"
+                    "}catch(e){}};"
+                    "window.addEventListener('resize',window.__ctFitDismissButton);"
+                    "}"
+                    "window.__ctFitDismissButton();"
+                    "}catch(e){}})()",
+                    insets.top, insets.right, insets.bottom, insets.left,
+                    kCTCreativeDismissButtonId, kCTFullScreenDismissPadding];
+    [webView evaluateJavaScript:js completionHandler:nil];
+}
+
+// Dismiss button for an in-app that covers the whole screen: pinned to the top
+// and trailing safe-area edges so it stays clear of the status bar, the Dynamic
+// Island and, in landscape, the notch. Constraints rather than a frame, so a
+// rotation or a foldable changing screen moves it without any further work.
+- (void)addFullScreenDismissButton {
+    _closeButton = [CTDismissButton new];
+    [_closeButton addTarget:self action:@selector(tappedDismiss) forControlEvents:UIControlEventTouchUpInside];
+    _closeButton.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:_closeButton];
+
+    UILayoutGuide *safeArea = self.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [_closeButton.widthAnchor constraintEqualToConstant:CLTAP_INAPP_CLOSE_IV_WIDTH],
+        [_closeButton.heightAnchor constraintEqualToConstant:CLTAP_INAPP_CLOSE_IV_WIDTH],
+        [_closeButton.topAnchor constraintEqualToAnchor:safeArea.topAnchor
+                                               constant:kCTFullScreenDismissPadding],
+        [_closeButton.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor
+                                                   constant:-kCTFullScreenDismissPadding]
+    ]];
+}
+
 - (void)configureWebViewConstraints {
+    // Advanced-builder in-apps render full-bleed: pin to the view's own edges
+    // rather than the safe area, and stop WKWebView adding the inset straight
+    // back as scroll content inset. Other custom HTML keeps the safe area.
+    if ([self isInAppAdvancedBuilder]) {
+        [NSLayoutConstraint activateConstraints:@[
+            [webView.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+            [webView.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+            [webView.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+            [webView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor]
+        ]];
+        webView.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+        return;
+    }
     if (@available(iOS 11.0, *)) {
         UILayoutGuide *safeArea = self.view.safeAreaLayoutGuide;
         [NSLayoutConstraint activateConstraints:@[
@@ -202,24 +330,12 @@ typedef enum {
     } else {
         float percent = self.notification.heightPercent;
         if (percent == 100.0) {
-            // Get the safe area insets
-            UIEdgeInsets safeInsets = UIEdgeInsetsZero;
-            if (@available(iOS 11.0, *)) {
-                safeInsets = [CTUIUtils getSharedApplication].keyWindow.safeAreaInsets;
-            }
-            else {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-                safeInsets.top = [CTUIUtils getSharedApplication].statusBarFrame.size.height;
-#pragma clang diagnostic pop
-            }
-
-            // Calculate safe area height
-            CGFloat safeAreaHeight = [[UIScreen mainScreen] bounds].size.height - safeInsets.top - safeInsets.bottom;
-
-            // Calculate percentage-based height
-            size.height = (CGFloat) ceil(safeAreaHeight);
-            safeAreaTopInset = safeInsets.top;
+            // A 100% height in-app covers the whole screen, insets included, so
+            // the creative's background runs edge to edge. usesSafeAreaHeight
+            // stays YES so the centre branch below pins origin.y to
+            // safeAreaTopInset, which is now 0 rather than the top inset.
+            size.height = (CGFloat) ceil([[UIScreen mainScreen] bounds].size.height);
+            safeAreaTopInset = 0.0f;
             usesSafeAreaHeight = YES;
         }
         else {
@@ -242,17 +358,7 @@ typedef enum {
     
     CGSize screenSize = [[UIScreen mainScreen] bounds].size;
     char pos = self.notification.position;
-    CGFloat statusBarFrameHeight = 0.0;
-    if (@available(iOS 13.0, *)) {
-        statusBarFrameHeight = [[CTUIUtils getKeyWindow] windowScene].statusBarManager.statusBarFrame.size.height;
-    } else {
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-        statusBarFrameHeight = [[CTUIUtils getSharedApplication] statusBarFrame].size.height;
-#pragma clang diagnostic pop
-    }
-    CGFloat statusBarHeight = self.notification.heightPercent == 100.0 ? statusBarFrameHeight : 0.0;
-    
+
     int extra = (int) (self.notification.showClose ? (self.notification.heightPercent == 100.0 ? (CLTAP_INAPP_CLOSE_IV_WIDTH) :  CLTAP_INAPP_CLOSE_IV_WIDTH / 2.0f) : 0.0f);
     switch (pos) {
         case CLTAP_INAPP_POSITION_TOP:
@@ -297,11 +403,17 @@ typedef enum {
     | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleWidth;
     
     if (self.notification.showClose) {
-        _closeButton = [CTDismissButton new];
-        [_closeButton addTarget:self action:@selector(tappedDismiss) forControlEvents:UIControlEventTouchUpInside];
-        _closeButton.frame = CGRectMake(frame.origin.x + frame.size.width - extra, self.notification.heightPercent == 100.0 ? statusBarHeight : (frame.origin.y - extra), CLTAP_INAPP_CLOSE_IV_WIDTH, CLTAP_INAPP_CLOSE_IV_WIDTH);
-        _closeButton.autoresizingMask = UIViewAutoresizingFlexibleBottomMargin | UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin;
-        [self.view addSubview:_closeButton];
+        if (self.notification.heightPercent == 100.0) {
+            // The web view now covers the whole screen, so the dismiss button
+            // has to be inset from the safe area itself.
+            [self addFullScreenDismissButton];
+        } else {
+            _closeButton = [CTDismissButton new];
+            [_closeButton addTarget:self action:@selector(tappedDismiss) forControlEvents:UIControlEventTouchUpInside];
+            _closeButton.frame = CGRectMake(frame.origin.x + frame.size.width - extra, frame.origin.y - extra, CLTAP_INAPP_CLOSE_IV_WIDTH, CLTAP_INAPP_CLOSE_IV_WIDTH);
+            _closeButton.autoresizingMask = UIViewAutoresizingFlexibleBottomMargin | UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin;
+            [self.view addSubview:_closeButton];
+        }
     }
     if (!fixedWidth) {
         webView.autoresizingMask = webView.autoresizingMask | UIViewAutoresizingFlexibleWidth;
@@ -350,6 +462,7 @@ typedef enum {
 
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {
     _webViewLoaded = YES;
+    [self pushSafeAreaInsetsToWebView];
     if (_showRequested) {
         _showRequested = NO;
         [self showFromWindow:_showAnimated];
