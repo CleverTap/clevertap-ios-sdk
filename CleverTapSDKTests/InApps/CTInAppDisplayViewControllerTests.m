@@ -78,6 +78,24 @@
 }
 @end
 
+@interface CTPiPWindowController (OrientationTests)
+- (void)layoutForAppOrientation;
+@end
+
+// A PiP on the main screen in an app drawn in a fixed orientation.
+@interface CTPiPWindowControllerFixedAppOrientation : CTPiPWindowController
+@property (nonatomic, assign) UIInterfaceOrientation testAppOrientation;
+@end
+
+@implementation CTPiPWindowControllerFixedAppOrientation
+- (BOOL)deviceOrientationAppliesToWindow {
+    return YES;
+}
+- (UIInterfaceOrientation)appInterfaceOrientation {
+    return self.testAppOrientation;
+}
+@end
+
 @interface CTInAppDisplayViewControllerTests : XCTestCase
 
 @property (nonatomic, strong) CTInAppDisplayViewControllerMock *viewController;
@@ -268,6 +286,26 @@
     XCTAssertEqualWithAccuracy(container.frame.size.height, container.frame.size.width * 1.78, 0.5);
     XCTAssertEqualWithAccuracy(CGRectGetMidX(container.frame), CGRectGetMidX(root.bounds), 0.5);
     XCTAssertEqualWithAccuracy(CGRectGetMidY(container.frame), CGRectGetMidY(root.bounds), 0.5);
+}
+
+- (void)testKeepContainerInsideSafeAreaIgnoresHiddenCloseButton {
+    XCTSkipIf([[UIDevice currentDevice] userInterfaceIdiom] == UIUserInterfaceIdiomPad,
+              @"The helper only applies to the phone layouts.");
+    NSDictionary<NSString *, UIView *> *views = [self interstitialLayoutInViewOfSize:CGSizeMake(400, 400)];
+    UIView *root = views[@"root"];
+    UIView *container = views[@"container"];
+    UIView *closeButton = views[@"closeButton"];
+    closeButton.hidden = YES;
+    self.viewController.view = root;
+
+    [self.viewController keepContainerInsideSafeArea:container closeButton:closeButton];
+    [root setNeedsLayout];
+    [root layoutIfNeeded];
+
+    // A visible button would hold the container 15pt below the top, so 370pt tall.
+    XCTAssertTrue(CGRectContainsRect(root.bounds, container.frame), @"container %@", NSStringFromCGRect(container.frame));
+    XCTAssertEqualWithAccuracy(container.frame.size.height, 400, 0.5);
+    XCTAssertEqualWithAccuracy(container.frame.size.height, container.frame.size.width * 1.78, 0.5);
 }
 
 - (void)testKeepContainerInsideSafeAreaLeavesFittingLayoutUnchanged {
@@ -526,6 +564,68 @@
     XCTAssertTrue(CGRectContainsRect(open, pip.frame), @"%@", NSStringFromCGRect(pip.frame));
 }
 
+- (CTPiPContainerView *)pipInController:(CTPiPWindowControllerFixedAppOrientation *)controller
+                           windowBounds:(CGRect)bounds {
+    controller.view = [[UIView alloc] initWithFrame:bounds];
+    CTPiPContainerView *pip = [self pipContainerAtPosition:@"bottom-right"];
+    [controller.view addSubview:pip];
+    [controller setValue:pip forKey:@"containerView"];
+    [controller setValue:@YES forKey:@"hasPerformedInitialLayout"];
+    [pip placeInitialPositionInBounds:bounds safeAreaInsets:UIEdgeInsetsZero];
+    return pip;
+}
+
+// ROT-3: the app stays in landscape when the iPhone is turned upside down, but the PiP
+// followed the device and was turned by hand inside a window that had already turned.
+- (void)testPiPClearsHandRotationWhenWindowTurnedWithApp {
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:@{ @"ti": @1 }];
+    CTPiPWindowControllerFixedAppOrientation *controller = [[CTPiPWindowControllerFixedAppOrientation alloc] initWithNotification:notification];
+    controller.testAppOrientation = UIInterfaceOrientationLandscapeRight;
+    CGRect landscape = CGRectMake(0, 0, 874, 402);
+    CTPiPContainerView *pip = [self pipInController:controller windowBounds:landscape];
+    [pip applyDeviceOrientation:UIDeviceOrientationPortraitUpsideDown windowBounds:landscape safeAreaInsets:UIEdgeInsetsZero];
+
+    [controller layoutForAppOrientation];
+
+    // Same size and corner as a PiP placed fresh in that landscape window.
+    CTPiPContainerView *expected = [self pipContainerAtPosition:@"bottom-right"];
+    [expected placeInitialPositionInBounds:landscape safeAreaInsets:UIEdgeInsetsZero];
+    XCTAssertTrue(CGAffineTransformIsIdentity(pip.transform));
+    XCTAssertTrue(CGRectEqualToRect(CGRectIntegral(pip.frame), CGRectIntegral(expected.frame)),
+                  @"%@ vs %@", NSStringFromCGRect(pip.frame), NSStringFromCGRect(expected.frame));
+}
+
+// A window still portrait while the app is in landscape is turned by hand to the app's side.
+- (void)testPiPTurnsByHandWhenWindowStayedPortrait {
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:@{ @"ti": @1 }];
+    CGRect portrait = CGRectMake(0, 0, 402, 874);
+
+    CTPiPWindowControllerFixedAppOrientation *left = [[CTPiPWindowControllerFixedAppOrientation alloc] initWithNotification:notification];
+    left.testAppOrientation = UIInterfaceOrientationLandscapeLeft;
+    CTPiPContainerView *leftPip = [self pipInController:left windowBounds:portrait];
+    [left layoutForAppOrientation];
+    // Interface landscape left is the device turned to landscape right: a -90 degree turn.
+    XCTAssertEqualWithAccuracy(leftPip.transform.b, -1.0, 0.001);
+
+    CTPiPWindowControllerFixedAppOrientation *right = [[CTPiPWindowControllerFixedAppOrientation alloc] initWithNotification:notification];
+    right.testAppOrientation = UIInterfaceOrientationLandscapeRight;
+    CTPiPContainerView *rightPip = [self pipInController:right windowBounds:portrait];
+    [right layoutForAppOrientation];
+    XCTAssertEqualWithAccuracy(rightPip.transform.b, 1.0, 0.001);
+}
+
+// A portrait app keeps the PiP upright with it, however the device is held.
+- (void)testPiPStaysUnturnedInPortraitApp {
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:@{ @"ti": @1 }];
+    CTPiPWindowControllerFixedAppOrientation *controller = [[CTPiPWindowControllerFixedAppOrientation alloc] initWithNotification:notification];
+    controller.testAppOrientation = UIInterfaceOrientationPortrait;
+    CTPiPContainerView *pip = [self pipInController:controller windowBounds:CGRectMake(0, 0, 402, 874)];
+
+    [controller layoutForAppOrientation];
+
+    XCTAssertTrue(CGAffineTransformIsIdentity(pip.transform));
+}
+
 - (void)testPiPCenterPositionIsUnchangedWithEvenSideInsets {
     CGRect bounds = CGRectMake(0, 0, 874, 402);
     CTPiPContainerView *center = [self pipContainerAtPosition:@"center"];
@@ -686,9 +786,14 @@
     CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
     XCTAssertNil(notification.error);
     CTInAppDisplayViewControllerMock *controller = [[CTInAppDisplayViewControllerMock alloc] initWithNotification:notification];
+    // The insets come from the app's window, not the scene passed in, so pin them.
+    id partial = OCMPartialMock(controller);
+    OCMStub([partial inAppSafeAreaInsets]).andReturn(UIEdgeInsetsMake(20, 0, 34, 0));
 
     CGRect frame = [controller windowSceneFrame:scene];
-    XCTAssertTrue(CGRectEqualToRect(frame, CGRectMake(0, 0, 500, 100)), @"frame %@", NSStringFromCGRect(frame));
+    // A header adds the top inset to its 500 / 5 content height.
+    XCTAssertTrue(CGRectEqualToRect(frame, CGRectMake(0, 0, 500, 120)), @"frame %@", NSStringFromCGRect(frame));
+    [partial stopMocking];
 }
 
 @end

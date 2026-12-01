@@ -70,8 +70,6 @@
 @property (nonatomic, assign) BOOL hasPerformedInitialLayout;
 /// Stores the animated flag from show: so viewSafeAreaInsetsDidChange can use it.
 @property (nonatomic, assign) BOOL pendingAnimated;
-/// Last bounds size applied to the container — used to skip duplicate layout passes.
-@property (nonatomic, assign) CGSize lastKnownViewSize;
 /// Window size the PiP was last positioned for. Layout passes compare against it.
 @property (nonatomic, assign) CGSize lastPlacedViewSize;
 @end
@@ -142,7 +140,8 @@
 
 // MARK: - Orientation
 
-/// PiP manages its own rotation via device orientation notifications and transforms.
+/// The PiP window turns with the app. layoutForAppOrientation turns the PiP by hand only
+/// when the window has not.
 /// Always return the full set of orientations the host app supports so the PiP
 /// window never forces the background content to rotate to a different orientation.
 #if !(TARGET_OS_TV)
@@ -212,12 +211,15 @@
 }
 
 /// Override to prevent CTInAppDisplayViewController from calling loadView + viewDidLoad on
-/// rotation (which would destroy the PiP container). Capture the incoming size so that
-/// viewSafeAreaInsetsDidChange can use it for the post-rotation layout pass.
+/// rotation (which would destroy the PiP container).
 - (void)viewWillTransitionToSize:(CGSize)size withTransitionCoordinator:(id<UIViewControllerTransitionCoordinator>)coordinator {
     // Do NOT call super — the parent class calls loadView + viewDidLoad there,
     // which would tear down and rebuild the entire container view.
-    self.lastKnownViewSize = size;
+    // Layout during the turn can still see the old interface orientation. Place again once it ends.
+    __weak typeof(self) weakSelf = self;
+    [coordinator animateAlongsideTransition:nil completion:^(id<UIViewControllerTransitionCoordinatorContext> context) {
+        [weakSelf layoutForAppOrientation];
+    }];
 }
 
 /// Called by the system after safe area insets are established — the correct place
@@ -233,19 +235,8 @@
         return;
     }
 
-    // Off the main screen (a foldable's inner screen) a hand rotation may be left over.
-    // repositionForCurrentBounds clears it. Recording the size here first would make
-    // viewDidLayoutSubviews skip that call.
-    if (self.containerView && ![self deviceOrientationAppliesToWindow]) {
-        [self repositionForCurrentBounds];
-        return;
-    }
-
-    // After rotation, safe area insets are recomputed with the new orientation values.
-    // Use the current view bounds (already updated for iPad) and the new insets.
-    self.lastKnownViewSize = self.view.bounds.size;
-    self.lastPlacedViewSize = self.view.bounds.size;
-    [self.containerView updateBounds:self.view.bounds safeAreaInsets:self.view.safeAreaInsets];
+    // After a rotation or unfold the insets change, and a hand rotation may be left over.
+    [self layoutForAppOrientation];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -261,28 +252,53 @@
     if (self.hasPerformedInitialLayout && self.containerView &&
         !CGSizeEqualToSize(self.view.bounds.size, CGSizeZero) &&
         !CGSizeEqualToSize(self.view.bounds.size, self.lastPlacedViewSize)) {
-        [self repositionForCurrentBounds];
+        [self layoutForAppOrientation];
     }
 }
 
-/// Places the PiP for the window's current size, for windows the system rotates itself.
-- (void)repositionForCurrentBounds {
+/// Places the PiP for the window's current size and the app's orientation.
+- (void)layoutForAppOrientation {
     CGRect windowBounds = self.view.bounds;
-    BOOL hasTransform = !CGAffineTransformIsIdentity(self.containerView.transform);
-    if (hasTransform && [self deviceOrientationAppliesToWindow]) {
-        // Rotated by hand on the main screen. deviceOrientationDidChange owns that case.
+    if (!self.hasPerformedInitialLayout || !self.containerView || CGRectIsEmpty(windowBounds)) {
         return;
     }
-    self.lastKnownViewSize = windowBounds.size;
     self.lastPlacedViewSize = windowBounds.size;
-    if (hasTransform) {
-        // Left over from the main screen, for example after unfolding. Portrait clears it.
-        [self.containerView applyDeviceOrientation:UIDeviceOrientationPortrait
+    UIDeviceOrientation turn = [self handRotationForWindowBounds:windowBounds];
+    if (turn != UIDeviceOrientationPortrait || !CGAffineTransformIsIdentity(self.containerView.transform)) {
+        // Portrait clears a hand rotation left over from an earlier turn.
+        [self.containerView applyDeviceOrientation:turn
                                       windowBounds:windowBounds
                                    safeAreaInsets:self.view.safeAreaInsets];
     } else {
         [self.containerView updateBounds:windowBounds safeAreaInsets:self.view.safeAreaInsets];
     }
+}
+
+/// The orientation the app is drawn in. UIDevice also reports turns the app ignores
+/// (upside down on iPhone), and following those drew the PiP upside down or sideways.
+- (UIInterfaceOrientation)appInterfaceOrientation {
+    UIWindowScene *windowScene = self.view.window.windowScene ?: [self presentationScene];
+    return windowScene ? windowScene.interfaceOrientation : UIInterfaceOrientationUnknown;
+}
+
+/// The hand rotation the PiP needs, as a device orientation, or portrait for none.
+/// A window that turned with the app needs none. Only a window left in the other
+/// shape is turned by hand to match the app.
+- (UIDeviceOrientation)handRotationForWindowBounds:(CGRect)windowBounds {
+    // iPad windows always turn with the app, and in Split View a landscape app can have a
+    // tall window, which the shape check below would take for one that did not turn.
+    if (![self deviceOrientationAppliesToWindow] || [CTUIUtils isUserInterfaceIdiomPad]) {
+        return UIDeviceOrientationPortrait;
+    }
+    UIInterfaceOrientation appOrientation = [self appInterfaceOrientation];
+    BOOL isWindowLandscape = windowBounds.size.width > windowBounds.size.height;
+    if (!UIInterfaceOrientationIsLandscape(appOrientation) || isWindowLandscape) {
+        return UIDeviceOrientationPortrait;
+    }
+    // Interface landscape left is the device turned to landscape right, and the reverse.
+    return appOrientation == UIInterfaceOrientationLandscapeLeft
+        ? UIDeviceOrientationLandscapeRight
+        : UIDeviceOrientationLandscapeLeft;
 }
 
 - (void)performInitialLayoutAnimated:(BOOL)animated {
@@ -294,29 +310,17 @@
         return;
     }
 
-    self.lastKnownViewSize = self.view.bounds.size;
     self.lastPlacedViewSize = self.view.bounds.size;
     [self.containerView placeInitialPositionInBounds:self.view.bounds
                                      safeAreaInsets:self.view.safeAreaInsets];
 
-    // UIDeviceOrientationDidChangeNotification only fires on change. If the device
-    // is already in a non-portrait orientation when PiP is first shown, we must
-    // apply the current orientation now — the notification will not fire for us.
-    // Skip when the window has already rotated to match the device (iPad path),
-    // since placeInitialPositionInBounds: has already placed the PiP correctly.
-    UIDeviceOrientation orientation = [UIDevice currentDevice].orientation;
-    if ([self deviceOrientationAppliesToWindow] &&
-        UIDeviceOrientationIsValidInterfaceOrientation(orientation) &&
-        orientation != UIDeviceOrientationPortrait) {
-        BOOL isDeviceLandscape = UIDeviceOrientationIsLandscape(orientation);
-        BOOL isWindowLandscape = (self.view.bounds.size.width > self.view.bounds.size.height);
-        // iPad: window already in landscape → no transform needed.
-        // iPhone/other: window is still portrait → apply transform rotation.
-        if (!(isDeviceLandscape && isWindowLandscape)) {
-            [self.containerView applyDeviceOrientation:orientation
-                                          windowBounds:self.view.bounds
-                                       safeAreaInsets:self.view.safeAreaInsets];
-        }
+    // The window can open before it has turned to the app's orientation, and no
+    // rotation callback follows if it never does. Turn the PiP by hand in that case.
+    UIDeviceOrientation turn = [self handRotationForWindowBounds:self.view.bounds];
+    if (turn != UIDeviceOrientationPortrait) {
+        [self.containerView applyDeviceOrientation:turn
+                                      windowBounds:self.view.bounds
+                                   safeAreaInsets:self.view.safeAreaInsets];
     }
 
     // Do NOT call animateIn: here. The window stays hidden (alpha = 0) until
@@ -484,43 +488,12 @@
     if (!UIDeviceOrientationIsValidInterfaceOrientation(orientation)) { return; }
     if (!self.hasPerformedInitialLayout || !self.containerView) { return; }
 
-    // UIDeviceOrientationDidChangeNotification fires before UIKit has finished rotating
-    // the window on iPad. Defer to the next run-loop turn so viewWillTransitionToSize:
-    // can run first, updating lastKnownViewSize to the post-rotation dimensions.
+    // Only a trigger: the PiP follows the app's orientation, not this one. The notification
+    // fires before UIKit rotates the window, so wait a run-loop turn. A window that never
+    // turns gets no rotation callback, so this is what updates its hand rotation.
     __weak typeof(self) weakSelf = self;
     dispatch_async(dispatch_get_main_queue(), ^{
-        __strong typeof(weakSelf) strongSelf = weakSelf;
-        if (!strongSelf || !strongSelf.containerView) { return; }
-
-        BOOL isDeviceLandscape = UIDeviceOrientationIsLandscape(orientation);
-        BOOL isWindowLandscape = (strongSelf.lastKnownViewSize.width > strongSelf.lastKnownViewSize.height);
-        BOOL hasTransform = !CGAffineTransformIsIdentity(strongSelf.containerView.transform);
-
-        if (![strongSelf deviceOrientationAppliesToWindow]) {
-            [strongSelf repositionForCurrentBounds];
-            return;
-        }
-
-        // On iPad the window auto-rotates with the device, so lastKnownViewSize already
-        // reflects the new orientation after viewWillTransitionToSize: fires.
-        // Matching orientations with no stale transform → window already rotated (iPad).
-        // Use updateBounds: to reposition without applying a redundant transform.
-        if (isDeviceLandscape == isWindowLandscape && !hasTransform) {
-            CGRect windowBounds = CGRectMake(0, 0, strongSelf.lastKnownViewSize.width,
-                                                    strongSelf.lastKnownViewSize.height);
-            strongSelf.lastPlacedViewSize = windowBounds.size;
-            [strongSelf.containerView updateBounds:windowBounds
-                                   safeAreaInsets:strongSelf.view.safeAreaInsets];
-            return;
-        }
-
-        // On iPhone the window stays portrait, so we apply a transform-based rotation.
-        CGRect windowBounds = CGRectMake(0, 0, strongSelf.lastKnownViewSize.width,
-                                                strongSelf.lastKnownViewSize.height);
-        strongSelf.lastPlacedViewSize = windowBounds.size;
-        [strongSelf.containerView applyDeviceOrientation:orientation
-                                            windowBounds:windowBounds
-                                         safeAreaInsets:strongSelf.view.safeAreaInsets];
+        [weakSelf layoutForAppOrientation];
     });
 }
 
