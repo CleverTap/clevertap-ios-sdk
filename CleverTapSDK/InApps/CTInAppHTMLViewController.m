@@ -159,6 +159,28 @@ typedef enum {
 - (void)configureWebViewConstraints {
     if (@available(iOS 11.0, *)) {
         UILayoutGuide *safeArea = self.view.safeAreaLayoutGuide;
+        char pos = self.notification.position;
+        if ([self isInAppAdvancedBuilder] && (pos == CLTAP_INAPP_POSITION_TOP || pos == CLTAP_INAPP_POSITION_BOTTOM)) {
+            
+            UIEdgeInsets hostInsets = [self inAppSafeAreaInsets];
+            
+            webView.scrollView.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+            
+            for (NSString *edge in @[@"topEdgeEffect", @"bottomEdgeEffect"]) {
+                if ([webView.scrollView respondsToSelector:NSSelectorFromString(edge)]) {
+                    [[webView.scrollView valueForKey:edge] setValue:@YES forKey:@"hidden"];
+                }
+            }
+            CGFloat topInset = (pos == CLTAP_INAPP_POSITION_TOP) ? hostInsets.top : 0;
+            CGFloat bottomInset = (pos == CLTAP_INAPP_POSITION_BOTTOM) ? hostInsets.bottom : 0;
+            [NSLayoutConstraint activateConstraints:@[
+                [webView.topAnchor constraintEqualToAnchor:self.view.topAnchor constant:topInset],
+                [webView.leadingAnchor constraintEqualToAnchor:safeArea.leadingAnchor],
+                [webView.trailingAnchor constraintEqualToAnchor:safeArea.trailingAnchor],
+                [webView.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor constant:-bottomInset]
+            ]];
+            return;
+        }
         [NSLayoutConstraint activateConstraints:@[
             // Use the safe area layout guide to position the view
             [webView.topAnchor constraintEqualToAnchor: safeArea.topAnchor],

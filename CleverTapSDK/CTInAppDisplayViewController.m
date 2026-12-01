@@ -357,14 +357,16 @@ API_AVAILABLE(ios(13.0), tvos(13.0)) {
     float aspectRatio = self.notification.aspectRatio;
     float percent = self.notification.widthPercent;
     
-    float safeAreaTop = windowScene.windows.firstObject.safeAreaInsets.top;
+    // Header and footer windows only cover part of the screen, so use the app window's insets.
+    UIEdgeInsets hostInsets = [self inAppSafeAreaInsets];
     float inAppWidth = sceneBounds.size.width;
     float inAppHeight = sceneBounds.size.height;
     
     inAppWidth = ceil(inAppWidth * (percent / 100.0));
     
     if (aspectRatio > 0.0) {
-        inAppHeight = safeAreaTop + (inAppWidth / aspectRatio);
+        float edgeInset = (self.notification.position == CLTAP_INAPP_POSITION_BOTTOM) ? hostInsets.bottom : hostInsets.top;
+        inAppHeight = edgeInset + (inAppWidth / aspectRatio);
         float screenHeight = sceneBounds.size.height;
         if (inAppHeight > screenHeight) {
             inAppHeight = screenHeight;
