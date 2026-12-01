@@ -538,7 +538,7 @@
 // Rotating an unfolded foldable with a full screen HTML in-app showing: the web view is
 // first sized with the portrait safe area, then has to move out of the side strip.
 - (void)testHTMLWebViewIsSizedAgainWhenSafeAreaChangesAfterTransition {
-    NSDictionary *inApp = @{ @"ti": @1, @"d": @{ @"html": @"<p>full</p>" },
+    NSDictionary *inApp = @{ @"ti": @1, @"format": @"custom-html", @"d": @{ @"html": @"<p>full</p>" },
                              @"w": @{ @"pos": @"c", @"xp": @100, @"yp": @100, @"dk": @NO, @"sc": @YES } };
     CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
     XCTAssertNil(notification.error);
@@ -742,9 +742,9 @@
     }
 }
 
-// A full screen in-app whose HTML has the AIB #overlay element covers the whole screen, top
-// edge to bottom edge. Full screen custom HTML stays inside the safe area: without the
-// element, with deviceSettings, and with its own id="overlay" when it sends format "custom-html".
+// A centered full screen Advanced Builder in-app covers the whole screen, top edge to bottom
+// edge. Full screen custom HTML sends format "custom-html" and stays inside the safe area,
+// even when its HTML has its own id="overlay".
 - (void)testAIBInterstitialWebViewCoversTheWholeScreen {
     CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
     NSString *overlayHTML = @"<body> <div id=\"overlay\"> <div id=\"content\"></div> </div> </body>";
@@ -758,8 +758,8 @@
         @{ @"html": @"<p>full</p>", @"keys": customHTMLKeys, @"isAIB": @NO },
         // Custom HTML cover that uses id="overlay" itself.
         @{ @"html": overlayHTML, @"keys": customHTMLKeys, @"isAIB": @NO },
-        // deviceSettings alone does not make an in-app full screen.
-        @{ @"html": @"<p>full</p>", @"keys": deviceSettings, @"isAIB": @NO },
+        // No format: treated as Advanced Builder, the HTML is not looked at.
+        @{ @"html": @"<p>full</p>", @"keys": @{}, @"isAIB": @YES },
     ];
     for (NSDictionary *testCase in cases) {
         NSNumber *isAIB = testCase[@"isAIB"];
