@@ -240,6 +240,7 @@ typedef enum {
     if ([self.notification.jsonDescription[CLTAP_INAPP_FORMAT] isEqual:CLTAP_INAPP_HTML_TYPE]) {
         return NO;
     }
+    // only centered AIB has overlay
     return self.notification.position == CLTAP_INAPP_POSITION_CENTER;
 }
 
