@@ -211,14 +211,8 @@ typedef enum {
 }
 
 - (CGFloat)inAppStatusBarHeight {
-    if (@available(iOS 13.0, *)) {
-        UIWindowScene *windowScene = [self presentationScene] ?: [CTUIUtils getKeyWindow].windowScene;
-        return windowScene.statusBarManager.statusBarFrame.size.height;
-    }
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    return [[CTUIUtils getSharedApplication] statusBarFrame].size.height;
-#pragma clang diagnostic pop
+    UIWindowScene *windowScene = [self presentationScene] ?: [CTUIUtils getKeyWindow].windowScene;
+    return windowScene.statusBarManager.statusBarFrame.size.height;
 }
 
 - (void)updateWebView {
@@ -226,10 +220,8 @@ typedef enum {
     // Keep the web view and close button clear of an inset on one side (the status strip
     // on a closed foldable). Equal side insets (landscape notch) are ignored, as before.
     UIEdgeInsets safeAreaInsets = UIEdgeInsetsZero;
-    if (@available(iOS 11.0, *)) {
-        _layoutSafeAreaInsets = [self inAppSafeAreaInsets];
-        safeAreaInsets = [CTInAppDisplayViewController insetsIgnoringEvenSides:_layoutSafeAreaInsets];
-    }
+    _layoutSafeAreaInsets = [self inAppSafeAreaInsets];
+    safeAreaInsets = [CTInAppDisplayViewController insetsIgnoringEvenSides:_layoutSafeAreaInsets];
     // This runs again from transitionDidSettle, so drop the button from the last run.
     [_closeButton removeFromSuperview];
     _closeButton = nil;
@@ -377,11 +369,9 @@ typedef enum {
     if (!webView || [self isInAppAdvancedBuilder]) {
         return;
     }
-    if (@available(iOS 11.0, *)) {
-        if (!UIEdgeInsetsEqualToEdgeInsets(_layoutSafeAreaInsets, [self inAppSafeAreaInsets]) ||
-            _layoutStatusBarHeight != [self inAppStatusBarHeight]) {
-            [self updateWebView];
-        }
+    if (!UIEdgeInsetsEqualToEdgeInsets(_layoutSafeAreaInsets, [self inAppSafeAreaInsets]) ||
+        _layoutStatusBarHeight != [self inAppStatusBarHeight]) {
+        [self updateWebView];
     }
 }
 

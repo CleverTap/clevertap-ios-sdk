@@ -475,11 +475,8 @@
 // UIDevice orientation describes the main screen. A foldable's inner screen is a separate
 // UIScreen that the system rotates on its own, so turning the PiP by hand there draws it sideways.
 - (BOOL)deviceOrientationAppliesToWindow {
-    if (@available(iOS 13, *)) {
-        UIScreen *screen = self.view.window.windowScene.screen;
-        return screen == nil || screen == [UIScreen mainScreen];
-    }
-    return YES;
+    UIScreen *screen = self.view.window.windowScene.screen;
+    return screen == nil || screen == [UIScreen mainScreen];
 }
 
 - (void)deviceOrientationDidChange {

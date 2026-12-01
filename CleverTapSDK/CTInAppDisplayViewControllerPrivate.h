@@ -45,7 +45,7 @@
 - (CGRect)inAppContainerBounds;
 
 // Scene the in-app is (or will be) shown in. nil when no scene is active yet.
-- (UIWindowScene *)presentationScene API_AVAILABLE(ios(13.0), tvos(13.0));
+- (UIWindowScene *)presentationScene;
 
 // Safe area insets of that same scene, so they match inAppContainerBounds.
 - (UIEdgeInsets)inAppSafeAreaInsets;
