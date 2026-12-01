@@ -410,6 +410,7 @@ static const NSInteger kCTNdFetchTypeMeta = 8;
 #define CLTAP_INAPP_HTML_TYPE @"custom-html"
 
 #define CLTAP_INAPP_TYPE @"type"
+#define CLTAP_INAPP_FORMAT @"format"
 #define CLTAP_INAPP_TEMPLATE_NAME @"templateName"
 #define CLTAP_INAPP_TEMPLATE_ID @"templateId"
 #define CLTAP_INAPP_TEMPLATE_DESCRIPTION @"templateDescription"
