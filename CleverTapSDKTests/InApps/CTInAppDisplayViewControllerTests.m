@@ -743,23 +743,29 @@
 }
 
 // A full screen in-app whose HTML has the AIB #overlay element covers the whole screen, top
-// edge to bottom edge. Full screen custom HTML without it stays inside the safe area, even
-// when the payload has deviceSettings.
+// edge to bottom edge. Full screen custom HTML stays inside the safe area: without the
+// element, with deviceSettings, and with its own id="overlay" when it sends format "custom-html".
 - (void)testAIBInterstitialWebViewCoversTheWholeScreen {
     CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
     NSString *overlayHTML = @"<body> <div id=\"overlay\"> <div id=\"content\"></div> </div> </body>";
+    NSDictionary *deviceSettings = @{ @"deviceSettings": @{ @"size": @{ @"width": @428, @"height": @926 }, @"orientation": @"portrait" } };
+    // Keys a custom HTML editor campaign sends, as in the "wptest" cover campaign.
+    NSDictionary *customHTMLKeys = @{ @"format": @"custom-html", @"layout_type": @"cover", @"inlineHtml": @YES };
     NSArray *cases = @[
-        @{ @"html": overlayHTML, @"deviceSettings": @NO, @"isAIB": @YES },
-        @{ @"html": @"<p>full</p>", @"deviceSettings": @NO, @"isAIB": @NO },
-        @{ @"html": @"<p>full</p>", @"deviceSettings": @YES, @"isAIB": @NO },
+        // Advanced Builder interstitial.
+        @{ @"html": overlayHTML, @"keys": deviceSettings, @"isAIB": @YES },
+        // Custom HTML cover.
+        @{ @"html": @"<p>full</p>", @"keys": customHTMLKeys, @"isAIB": @NO },
+        // Custom HTML cover that uses id="overlay" itself.
+        @{ @"html": overlayHTML, @"keys": customHTMLKeys, @"isAIB": @NO },
+        // deviceSettings alone does not make an in-app full screen.
+        @{ @"html": @"<p>full</p>", @"keys": deviceSettings, @"isAIB": @NO },
     ];
     for (NSDictionary *testCase in cases) {
         NSNumber *isAIB = testCase[@"isAIB"];
-        NSMutableDictionary *inApp = [@{ @"ti": @1, @"d": @{ @"html": testCase[@"html"] },
+        NSMutableDictionary *inApp = [@{ @"ti": @1, @"type": @"custom-html", @"d": @{ @"html": testCase[@"html"] },
                                          @"w": @{ @"pos": @"c", @"xp": @100, @"yp": @100, @"dk": @NO, @"sc": @NO } } mutableCopy];
-        if ([testCase[@"deviceSettings"] boolValue]) {
-            inApp[@"deviceSettings"] = @{ @"size": @{ @"width": @428, @"height": @926 }, @"orientation": @"portrait" };
-        }
+        [inApp addEntriesFromDictionary:testCase[@"keys"]];
         CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
         XCTAssertNil(notification.error);
         CTInAppHTMLViewControllerFixedSafeArea *controller = [[CTInAppHTMLViewControllerFixedSafeArea alloc] initWithNotification:notification config:config];

@@ -234,7 +234,12 @@ typedef enum {
 
 // The Advanced Builder template paints its overlay on #overlay, which fills the whole
 // web view, so a centered in-app with that element is given the whole screen.
+// Campaigns written in the custom HTML editor send format "custom-html" and Advanced
+// Builder ones send no format, so custom HTML that uses id="overlay" itself is left alone.
 - (BOOL)inAppHasOverlay {
+    if ([self.notification.jsonDescription[CLTAP_INAPP_FORMAT] isEqual:CLTAP_INAPP_HTML_TYPE]) {
+        return NO;
+    }
     NSString *html = self.notification.html;
     return self.notification.position == CLTAP_INAPP_POSITION_CENTER
         && [html containsString:@"id=\"overlay\""];
