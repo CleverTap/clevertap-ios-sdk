@@ -406,7 +406,6 @@ static const NSInteger kCTNdFetchTypeMeta = 8;
 #define CLTAP_INAPP_NOTIF_DARKEN_SCREEN @"dk"
 #define CLTAP_INAPP_NOTIF_SHOW_CLOSE @"sc"
 #define CLTAP_INAPP_NOTIF_ASPECT_RATIO @"aspectRatio"
-#define CLTAP_INAPP_DEVICE_SETTINGS @"deviceSettings"
 
 #define CLTAP_INAPP_HTML_TYPE @"custom-html"
 

@@ -742,15 +742,23 @@
     }
 }
 
-// An AIB interstitial (custom HTML with deviceSettings) covers the whole screen, top edge to
-// bottom edge. Full screen custom HTML without deviceSettings still stays inside the safe area.
+// A full screen in-app whose HTML has the AIB #overlay element covers the whole screen, top
+// edge to bottom edge. Full screen custom HTML without it stays inside the safe area, even
+// when the payload has deviceSettings.
 - (void)testAIBInterstitialWebViewCoversTheWholeScreen {
     CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
-    for (NSNumber *isAIB in @[@YES, @NO]) {
-        NSMutableDictionary *inApp = [@{ @"ti": @1, @"d": @{ @"html": @"<p>full</p>" },
+    NSString *overlayHTML = @"<body> <div id=\"overlay\"> <div id=\"content\"></div> </div> </body>";
+    NSArray *cases = @[
+        @{ @"html": overlayHTML, @"deviceSettings": @NO, @"isAIB": @YES },
+        @{ @"html": @"<p>full</p>", @"deviceSettings": @NO, @"isAIB": @NO },
+        @{ @"html": @"<p>full</p>", @"deviceSettings": @YES, @"isAIB": @NO },
+    ];
+    for (NSDictionary *testCase in cases) {
+        NSNumber *isAIB = testCase[@"isAIB"];
+        NSMutableDictionary *inApp = [@{ @"ti": @1, @"d": @{ @"html": testCase[@"html"] },
                                          @"w": @{ @"pos": @"c", @"xp": @100, @"yp": @100, @"dk": @NO, @"sc": @NO } } mutableCopy];
-        if (isAIB.boolValue) {
-            inApp[@"deviceSettings"] = @{};
+        if ([testCase[@"deviceSettings"] boolValue]) {
+            inApp[@"deviceSettings"] = @{ @"size": @{ @"width": @428, @"height": @926 }, @"orientation": @"portrait" };
         }
         CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
         XCTAssertNil(notification.error);
@@ -763,7 +771,7 @@
         UIView *webView = [controller.view viewWithTag:188293];
         XCTAssertNotNil(webView);
         CGRect expected = isAIB.boolValue ? CGRectMake(0, 0, 402, 874) : CGRectMake(0, 62, 402, 778);
-        XCTAssertTrue(CGRectEqualToRect(webView.frame, expected), @"AIB %@ web view %@", isAIB, NSStringFromCGRect(webView.frame));
+        XCTAssertTrue(CGRectEqualToRect(webView.frame, expected), @"case %@ web view %@", testCase, NSStringFromCGRect(webView.frame));
     }
 }
 

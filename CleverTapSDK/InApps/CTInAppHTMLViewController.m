@@ -232,12 +232,12 @@ typedef enum {
     return topInset > 0 && statusBarHeight < topInset / 2.0;
 }
 
-// Advanced Builder interstitials are sent as custom HTML without an aspect ratio,
-// so they are told apart from regular custom HTML by the deviceSettings key.
-- (BOOL)isAdvancedBuilderFullScreen {
-    id deviceSettings = self.notification.jsonDescription[CLTAP_INAPP_DEVICE_SETTINGS];
-    return [deviceSettings isKindOfClass:[NSDictionary class]]
-        && self.notification.position == CLTAP_INAPP_POSITION_CENTER;
+// The Advanced Builder template paints its overlay on #overlay, which fills the whole
+// web view, so a centered in-app with that element is given the whole screen.
+- (BOOL)inAppHasOverlay {
+    NSString *html = self.notification.html;
+    return self.notification.position == CLTAP_INAPP_POSITION_CENTER
+        && [html containsString:@"id=\"overlay\""];
 }
 
 - (CGFloat)inAppStatusBarHeight {
@@ -276,9 +276,9 @@ typedef enum {
         fixedHeight = true;
     } else {
         float percent = self.notification.heightPercent;
-        if (percent == 100.0 && [self isAdvancedBuilderFullScreen]) {
-            // Advanced Builder full screen templates draw their own overlay, so the web view
-            // covers the whole screen, including the status bar and home indicator areas.
+        if (percent == 100.0 && [self inAppHasOverlay]) {
+            // The overlay fills the web view, so the web view covers the whole screen,
+            // including the status bar and home indicator areas.
             // The container is the in-app's own scene, which on a foldable can differ from
             // the main screen.
             size.height = (CGFloat) ceil(containerSize.height);
