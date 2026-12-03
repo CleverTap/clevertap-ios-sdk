@@ -245,13 +245,14 @@
     
     NSMutableDictionary *allVars = [NSMutableDictionary dictionary];
     
-    [self.varCache.vars
+    [[self.varCache varsCopy]
      enumerateKeysAndObjectsUsingBlock:^(NSString * _Nonnull key, CTVar * _Nonnull variable, BOOL * _Nonnull stop) {
         
         NSMutableDictionary *varData = [NSMutableDictionary dictionary];
         
-        if ([variable.defaultValue isKindOfClass:[NSDictionary class]]) {
-            NSDictionary *flattenedMap = [self flatten:variable.defaultValue varName:variable.name];
+        id defaultValue = variable.defaultValueSnapshot;
+        if ([defaultValue isKindOfClass:[NSDictionary class]]) {
+            NSDictionary *flattenedMap = [self flatten:defaultValue varName:variable.name];
             [allVars addEntriesFromDictionary:flattenedMap];
         }
         else {
@@ -264,7 +265,7 @@
             else {
                 varData[CT_PE_VAR_TYPE] = variable.kind;
             }
-            varData[CT_PE_DEFAULT_VALUE] = variable.defaultValue;
+            varData[CT_PE_DEFAULT_VALUE] = defaultValue;
             allVars[key] = varData;
         }
     }];

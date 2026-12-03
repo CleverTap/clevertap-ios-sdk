@@ -4,6 +4,22 @@
 
 static BOOL LPVAR_PRINTED_CALLBACK_WARNING = NO;
 
+// Deep copy for dictionaries, copy for strings.
+static id CTVarSnapshotValue(id value) {
+    if ([value isKindOfClass:[NSDictionary class]]) {
+        NSDictionary *source = value;
+        NSMutableDictionary *snapshot = [NSMutableDictionary dictionaryWithCapacity:source.count];
+        [source enumerateKeysAndObjectsUsingBlock:^(id key, id obj, BOOL *stop) {
+            snapshot[key] = CTVarSnapshotValue(obj);
+        }];
+        return [snapshot copy];
+    }
+    if ([value isKindOfClass:[NSString class]]) {
+        return [value copy];
+    }
+    return value;
+}
+
 @interface CTVar (PrivateProperties)
 @property (nonatomic, strong) CTVarCache *varCache;
 @property (nonatomic, strong) NSString *name;
@@ -33,6 +49,7 @@ static BOOL LPVAR_PRINTED_CALLBACK_WARNING = NO;
         self.varCache = cache;
         _nameComponents = [self.varCache getNameComponents:name];
         _defaultValue = defaultValue;
+        _defaultValueSnapshot = CTVarSnapshotValue(defaultValue);
         _value = defaultValue;
         _kind = kind;
         [self cacheComputedValues];
