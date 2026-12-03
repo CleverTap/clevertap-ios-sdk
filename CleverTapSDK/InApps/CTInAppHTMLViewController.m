@@ -25,6 +25,16 @@ typedef enum {
 // id of the dismiss button the in-app builder emits into a creative's HTML.
 #define kCTCreativeDismissButtonId @"dismissButton"
 
+// id of the layer the in-app builder puts a creative's text, images and buttons
+// in. It is a sibling of #backgroundImage and #backgroundColor inside #content,
+// so moving it leaves the background running edge to edge.
+#define kCTCreativeElementsContainerId @"elementsContainer"
+
+// id of the box the in-app builder draws a creative into. For a full-screen
+// creative it fills the web view; for any other aspect ratio it is the card,
+// smaller than the view and usually centred in it.
+#define kCTCreativeContentId @"content"
+
 #define kMinimumVelocity  webView.frame.size.width*1.5
 #define kMinimumPan       60.0
 #define kBOUNCE_DISTANCE  0.0
@@ -191,10 +201,20 @@ typedef enum {
 // only gets to touch that meta at document end, so env() stays 0 no matter what
 // viewport-fit says.
 //
-// It also nudges the creative's own dismiss button (the element the in-app
-// builder emits as #dismissButton) out from under the status bar, the Dynamic
-// Island and the landscape notch, so creatives authored before the custom
-// properties existed are correct without being re-published.
+// It also moves the creative's own content clear of those overlays, so
+// creatives authored before the custom properties existed are correct without
+// being re-published. Two things are moved:
+//
+//   - #elementsContainer, the layer the builder puts a creative's text, images
+//     and buttons in. Its top is pushed down to the safe-area inset and its
+//     height reduced to match, so the content starts below the status bar and
+//     still ends at the bottom edge. It is only this layer: #backgroundImage
+//     and #backgroundColor are siblings of it, left untouched, so the
+//     background still runs from the top edge to the bottom edge exactly as
+//     the payload draws it.
+//
+//   - #dismissButton, out from under the status bar, the Dynamic Island and
+//     the landscape notch.
 //
 // The nudge is the smallest shift that clears the inset, plus the same padding
 // the SDK's own full-screen dismiss button uses, so the two agree. It is a
@@ -206,10 +226,26 @@ typedef enum {
 // The measuring runs in the page and re-runs on the page's own resize event. A
 // rotation changes the insets before WebKit has relaid the document out at the
 // new width, so measuring at push time alone would read the old layout.
+// YES only for an in-app whose view is the whole screen. An in-app that asks
+// for part of the screen - an advanced-builder card positioned at the top or
+// the bottom, or any HTML in-app under 100% height - gets a window the size of
+// that card, so its view is smaller and this is NO. A centred advanced-builder
+// card does get a full-screen window, so this is YES for it and the page-side
+// check is what rules it out.
+- (BOOL)coversWholeScreen {
+    CGSize screen = [[UIScreen mainScreen] bounds].size;
+    CGSize mine = self.view.bounds.size;
+    return fabs(screen.width - mine.width) < 1.0 && fabs(screen.height - mine.height) < 1.0;
+}
+
 - (void)pushSafeAreaInsetsToWebView {
     if (!webView) return;
 
     UIEdgeInsets insets = webView.safeAreaInsets;
+    // A centred advanced-builder in-app of any aspect ratio gets a full-screen
+    // window too, so this alone does not mean the creative is full-screen - the
+    // page checks that its own box fills the view as well.
+    BOOL ownsScreen = [self coversWholeScreen];
 
     NSString *js = [NSString stringWithFormat:
                     @"(function(){try{"
@@ -218,13 +254,56 @@ typedef enum {
                     "s.setProperty('--ct-safe-area-inset-right','%.0fpx');"
                     "s.setProperty('--ct-safe-area-inset-bottom','%.0fpx');"
                     "s.setProperty('--ct-safe-area-inset-left','%.0fpx');"
-                    "if(!window.__ctFitDismissButton){"
-                    "window.__ctFitDismissButton=function(){try{"
-                    "var d=document.getElementById('%@');if(!d)return;"
+                    "s.setProperty('--ct-inapp-fullscreen','%d');"
+                    // The content layer is moved by a stylesheet rule rather
+                    // than by setting its style here: the creative's own script
+                    // writes width/height straight onto the element whenever the
+                    // layout changes, and that inline write would replace an
+                    // inline rule of ours. An !important rule in a stylesheet
+                    // outranks an inline declaration that is not itself
+                    // !important, so this one holds whatever the creative does.
+                    // It reads the custom properties above, so a rotation moves
+                    // the content with no further work.
+                    //
+                    // The layer is positioned rather than left in flow because
+                    // #content centres its children: a layer made shorter by
+                    // the inset would be centred in what is left and end up
+                    // half the inset too low, and past the bottom edge by the
+                    // same amount. #content is itself positioned, and the
+                    // builder gives the layer an explicit size in both its
+                    // full-screen and its image-sized branch, so taking it out
+                    // of flow changes nothing else.
+                    "if(!document.getElementById('ct-safe-area-style')){"
+                    "var y=document.createElement('style');y.id='ct-safe-area-style';"
+                    "y.textContent='html[data-ct-safe-area] #%@{"
+                    "position:absolute!important;"
+                    "top:var(--ct-safe-area-inset-top,0px)!important;"
+                    "left:var(--ct-safe-area-inset-left,0px)!important;"
+                    "width:calc(100%% - var(--ct-safe-area-inset-left,0px) "
+                    "- var(--ct-safe-area-inset-right,0px))!important;"
+                    "height:calc(100%% - var(--ct-safe-area-inset-top,0px))!important;}';"
+                    "(document.head||document.documentElement).appendChild(y);}"
+                    "if(!window.__ctApplySafeArea){"
+                    "window.__ctApplySafeArea=function(){try{"
                     "var v=getComputedStyle(document.documentElement);"
                     "var g=function(n){return parseFloat(v.getPropertyValue(n))||0;};"
                     "var t=g('--ct-safe-area-inset-top'),r=g('--ct-safe-area-inset-right'),"
                     "l=g('--ct-safe-area-inset-left'),p=%.0f;"
+                    // The inset is applied only to a creative that owns the
+                    // whole screen. Every other aspect ratio is a card: it
+                    // either sits in a window of its own size (top- and
+                    // bottom-positioned, so the native flag is 0) or is centred
+                    // in a full-screen window well clear of the status bar, and
+                    // then its own box is smaller than the view. Both are left
+                    // exactly as they were.
+                    "var de=document.documentElement;"
+                    "var b2=document.getElementById('%@');"
+                    "var b3=b2?b2.getBoundingClientRect():null;"
+                    "if(g('--ct-inapp-fullscreen')===1&&b3&&(t>0||r>0||l>0)&&"
+                    "b3.width>=de.clientWidth-1&&b3.height>=de.clientHeight-1){"
+                    "de.setAttribute('data-ct-safe-area','');"
+                    "}else{de.removeAttribute('data-ct-safe-area');}"
+                    "var d=document.getElementById('%@');if(!d)return;"
                     "var b=d.getAttribute('data-ct-base-transform');"
                     "if(b===null){b=getComputedStyle(d).transform;if(b==='none')b='';"
                     "d.setAttribute('data-ct-base-transform',b);}"
@@ -235,12 +314,14 @@ typedef enum {
                     "if(l>0&&c.left<l){x=(l-c.left)+p;}"
                     "if(x||y){d.style.transform='translate('+x+'px,'+y+'px) '+b;}"
                     "}catch(e){}};"
-                    "window.addEventListener('resize',window.__ctFitDismissButton);"
+                    "window.addEventListener('resize',window.__ctApplySafeArea);"
                     "}"
-                    "window.__ctFitDismissButton();"
+                    "window.__ctApplySafeArea();"
                     "}catch(e){}})()",
                     insets.top, insets.right, insets.bottom, insets.left,
-                    kCTCreativeDismissButtonId, kCTFullScreenDismissPadding];
+                    ownsScreen ? 1 : 0, kCTCreativeElementsContainerId,
+                    kCTFullScreenDismissPadding,
+                    kCTCreativeContentId, kCTCreativeDismissButtonId];
     [webView evaluateJavaScript:js completionHandler:nil];
 }
 
@@ -268,7 +349,11 @@ typedef enum {
 - (void)configureWebViewConstraints {
     // Advanced-builder in-apps render full-bleed: pin to the view's own edges
     // rather than the safe area, and stop WKWebView adding the inset straight
-    // back as scroll content inset. Other custom HTML keeps the safe area.
+    // back as scroll content inset. The creative's background then runs from
+    // the top edge to the bottom edge, exactly as the payload draws it; only
+    // the content layer inside it is moved clear of the status bar, in the
+    // page - see pushSafeAreaInsetsToWebView. Other custom HTML keeps the
+    // safe area.
     if ([self isInAppAdvancedBuilder]) {
         [NSLayoutConstraint activateConstraints:@[
             [webView.topAnchor constraintEqualToAnchor:self.view.topAnchor],
