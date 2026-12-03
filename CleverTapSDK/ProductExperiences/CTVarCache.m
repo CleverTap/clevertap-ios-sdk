@@ -14,6 +14,8 @@
 @property (strong, nonatomic) id merged;
 @property (strong, nonatomic) NSDictionary<NSString *, id> *diffs;
 @property (strong, nonatomic) NSObject *diffsLock;   // dedicated monitor for all diffs access
+// Guards each read and write of vars.
+@property (strong, nonatomic) NSObject *varsLock;
 
 @property (strong, nonatomic) CacheUpdateBlock updateBlock;
 @property (nonatomic, strong) CleverTapInstanceConfig *config;
@@ -42,6 +44,7 @@
 
 - (void)initialize {
     self.diffsLock = [NSObject new];
+    self.varsLock = [NSObject new];
     self.vars = [NSMutableDictionary dictionary];
     self.diffs = @{};
     self.valuesFromClient = [NSMutableDictionary dictionary];
@@ -129,7 +132,7 @@
         NSMutableString *name = [[NSMutableString alloc] initWithString:firstComponent];
         for (int i = 1; i < var.nameComponents.count; i++)
         {
-            CTVar *existingVar = self.vars[name];
+            CTVar *existingVar = [self getVariable:name];
             if (existingVar) {
                 [existingVar update];
                 break;
@@ -140,7 +143,9 @@
 }
 
 - (void)registerVariable:(CTVar *)var {
-    [self.vars setObject:var forKey:var.name];
+    @synchronized (self.varsLock) {
+        [self.vars setObject:var forKey:var.name];
+    }
     
     [self updateValues:var.name
         nameComponents:var.nameComponents
@@ -151,7 +156,16 @@
 }
 
 - (CTVar *)getVariable:(NSString *)name {
-    return [self.vars objectForKey:name];
+    @synchronized (self.varsLock) {
+        return [self.vars objectForKey:name];
+    }
+}
+
+// defineVar: can add to vars from another thread, so enumerate a snapshot.
+- (NSDictionary<NSString *, CTVar *> *)varsCopy {
+    @synchronized (self.varsLock) {
+        return [self.vars copy];
+    }
 }
 
 - (id)getMergedValue:(NSString *)name {
@@ -325,11 +339,12 @@
             }
             
             // Update variables with new values.
-            // Have to extract the keys because a dictionary variable may add a new sub-variable,
+            // Iterate a snapshot because a dictionary variable may add a new sub-variable,
             // modifying the variable dictionary.
             NSMutableArray *updatedFileVariables = [NSMutableArray array];
-            for (NSString *name in [self.vars allKeys]) {
-                CTVar *var = self.vars[name];
+            NSDictionary<NSString *, CTVar *> *vars = [self varsCopy];
+            for (NSString *name in vars) {
+                CTVar *var = vars[name];
                 // Always update the variable
                 BOOL hasChanged = [var update];
                 if (hasChanged && [var.kind isEqualToString:CT_KIND_FILE]) {
@@ -398,8 +413,7 @@
     }
     
     // Clear Var state to allow callback invocation when server values are downloaded
-    [self.vars enumerateKeysAndObjectsUsingBlock:^(NSString * _Nonnull key, id  _Nonnull obj, BOOL * _Nonnull stop) {
-        CTVar *var = (CTVar *)obj;
+    [[self varsCopy] enumerateKeysAndObjectsUsingBlock:^(NSString * _Nonnull key, CTVar * _Nonnull var, BOOL * _Nonnull stop) {
         [var clearState];
     }];
 }

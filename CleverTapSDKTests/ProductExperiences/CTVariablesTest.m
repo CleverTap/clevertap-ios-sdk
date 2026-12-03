@@ -638,5 +638,81 @@
     XCTAssertEqualObjects(@1, var1.value);
 }
 
+#pragma mark Thread safety
+
+// The payload keeps the default as defined, even if the host changes its dictionary later.
+- (void)testSyncVarsUsesDictionaryDefaultAsDefined {
+    NSMutableDictionary *nested = [@{ @"inner": @"one" } mutableCopy];
+    NSMutableDictionary *defaults = [@{ @"title": @"hello", @"nested": nested } mutableCopy];
+    CTVar *var = [self.variables define:@"group" with:defaults kind:CT_KIND_DICTIONARY];
+    
+    defaults[@"title"] = @"changed";
+    defaults[@"added"] = @"later";
+    nested[@"inner"] = @"changed";
+    
+    NSDictionary *expected = @{
+        @"group.title": @{ CT_PE_DEFAULT_VALUE: @"hello" },
+        @"group.nested.inner": @{ CT_PE_DEFAULT_VALUE: @"one" }
+    };
+    NSDictionary *vars = [self.variables varsPayload][CT_PE_VARS_PAYLOAD_KEY];
+    XCTAssertEqualObjects(vars, expected);
+    XCTAssertEqual(var.defaultValue, defaults);
+}
+
+// One thread defines variables while others read them. Crashes without the reader lock.
+- (void)testReadingVarsWhileDefiningIsSafe {
+    int count = 3000;
+    NSArray<dispatch_block_t> *readers = @[
+        ^{ [self.variables varsPayload]; },
+        ^{ [self.variables.varCache getVariable:@"race0"]; },
+        ^{ [self.variables clearUserContent]; },
+        ^{ [self.variables.varCache applyVariableDiffs:@{}]; }
+    ];
+    NSUInteger readerCount = readers.count;
+    _Atomic(int) *reads = calloc(readerCount, sizeof(_Atomic(int)));
+    __block _Atomic(BOOL) done = NO;
+    dispatch_group_t group = dispatch_group_create();
+    dispatch_queue_t queue = dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0);
+    
+    for (NSUInteger r = 0; r < readerCount; r++) {
+        dispatch_group_async(group, queue, ^{
+            while (!done) {
+                readers[r]();
+                reads[r]++;
+            }
+        });
+    }
+    dispatch_group_async(group, queue, ^{
+        for (int i = 0; i < count; i++) {
+            if (i == count / 2) {
+                // Wait for every reader to run, so reads overlap the defines.
+                for (NSUInteger r = 0; r < readerCount; r++) {
+                    while (reads[r] == 0 && !done) {
+                        usleep(1000);
+                    }
+                }
+            }
+            NSString *name = [NSString stringWithFormat:@"race%d", i];
+            [self.variables define:name with:@(i) kind:CT_KIND_INT];
+        }
+        done = YES;
+    });
+    
+    long timedOut = dispatch_group_wait(group, dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC));
+    // Stop the loops even on a timeout.
+    done = YES;
+    XCTAssertEqual(timedOut, 0);
+    for (NSUInteger r = 0; r < readerCount; r++) {
+        XCTAssertGreaterThan(reads[r], 0, @"reader %lu never ran during the defines", (unsigned long)r);
+    }
+    if (timedOut == 0) {
+        free(reads);
+    }
+    
+    NSDictionary *vars = [self.variables varsPayload][CT_PE_VARS_PAYLOAD_KEY];
+    XCTAssertEqual(vars.count, count);
+    XCTAssertNotNil([self.variables.varCache getVariable:@"race2999"]);
+}
+
 @end
 

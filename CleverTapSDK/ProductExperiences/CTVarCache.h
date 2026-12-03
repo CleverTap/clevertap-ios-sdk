@@ -38,6 +38,8 @@ NS_SWIFT_NAME(VarCache)
 
 - (void)registerVariable:(CTVar *)var;
 - (nullable CTVar *)getVariable:(NSString *)name;
+/// Snapshot of vars. Enumerate this, not vars.
+- (NSDictionary<NSString *, CTVar *> *)varsCopy;
 - (id)getMergedValue:(NSString *)name;
 
 - (NSArray<NSString *> *)getNameComponents:(NSString *)name;
