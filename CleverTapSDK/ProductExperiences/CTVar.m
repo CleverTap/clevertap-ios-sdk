@@ -40,7 +40,7 @@ static id CTVarSnapshotValue(id value) {
 
 @implementation CTVar
 
-- (instancetype)initWithName:(NSString *)name withDefaultValue:(NSNumber *)defaultValue
+- (instancetype)initWithName:(NSString *)name withDefaultValue:(NSObject *)defaultValue
                     withKind:(NSString *)kind varCache:(CTVarCache *)cache {
     self = [super init];
     if (self) {
