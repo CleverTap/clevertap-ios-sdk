@@ -1159,7 +1159,35 @@ static BOOL sharedInstanceErrorLogged;
 
 - (void)applicationWillResignActive:(NSNotification *)notification {
     if ([self isMuted]) return;
+    [self flushQueueOnResignActive];
+}
+
+- (void)flushQueueOnResignActive {
+    CleverTapLogInternal(self.config.logLevel, @"%@: app resigning active, flushing queued events", self);
+
+    // Cancel the delayed flush from scheduleQueueFlush, this flush replaces it.
+    // It runs on the main queue so it also covers scheduleQueueFlush blocks already waiting there.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(flushQueue) object:nil];
+    });
+
+    // Keep the app running until the flush finishes, in case it moves to the background next.
+    // The task id is only read and written on the main thread, where UIKit also calls the expiration handler.
+    UIApplication *application = [CTUIUtils getSharedApplication];
+    __block UIBackgroundTaskIdentifier backgroundTask = UIBackgroundTaskInvalid;
+    void (^endBackgroundTask)(void) = ^{
+        if (backgroundTask != UIBackgroundTaskInvalid) {
+            [application endBackgroundTask:backgroundTask];
+            backgroundTask = UIBackgroundTaskInvalid;
+        }
+    };
+    backgroundTask = [application beginBackgroundTaskWithName:@"CleverTapFlushQueue" expirationHandler:endBackgroundTask];
+
     [self flushQueue];
+    // flushQueue sends on the serial queue, so this block runs after the send is done.
+    [self.dispatchQueueManager runSerialAsync:^{
+        dispatch_async(dispatch_get_main_queue(), endBackgroundTask);
+    }];
 }
 
 - (void)applicationDidEnterBackground:(NSNotification *)notification {
