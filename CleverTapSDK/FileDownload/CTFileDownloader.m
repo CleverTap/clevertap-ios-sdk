@@ -2,6 +2,13 @@
 #import "CTConstants.h"
 #import "CTPreferences.h"
 #import "CTFileDownloadManager.h"
+// CTFileDownloadManager is now Swift — its class comes from the generated header (the typedefs above
+// still come from CTFileDownloadManager.h).
+#if __has_include(<CleverTapSDK/CleverTapSDK-Swift.h>)
+#import <CleverTapSDK/CleverTapSDK-Swift.h>
+#else
+#import "CleverTapSDK-Swift.h"
+#endif
 #if !CLEVERTAP_NO_INAPP_SUPPORT
 #import <SDWebImage/SDImageCache.h>
 #endif

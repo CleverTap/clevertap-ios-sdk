@@ -28,3 +28,12 @@
 #import "CTLocalDataStore.h"
 #import "CTDeviceInfo.h"
 #import "CTDispatchQueueManager.h"
+
+// CTFileDownloadManagerTests.swift drives CTFileDownloadManager (now Swift — reached via @testable
+// import) through the ObjC test helper and the NSFileManager/NSURLSession mocks; OHHTTPStubs stubs the
+// network. (The ObjC CTFileDownloadManagerTests.m pulls the (Tests) category in itself.)
+#import "CleverTapInstanceConfig.h"
+#import "CTFileDownloadTestHelper.h"
+#import "NSFileManagerMock.h"
+#import "NSURLSessionMock.h"
+#import <OHHTTPStubs/HTTPStubs.h>

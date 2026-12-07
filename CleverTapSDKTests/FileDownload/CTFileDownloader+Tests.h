@@ -11,6 +11,9 @@
 
 #import "CTFileDownloader.h"
 
+// CTFileDownloadManager is a Swift class now; a forward declaration is enough for this pointer property.
+@class CTFileDownloadManager;
+
 @interface CTFileDownloader(Tests)
 
 @property (nonatomic, strong) CTFileDownloadManager *fileDownloadManager;
