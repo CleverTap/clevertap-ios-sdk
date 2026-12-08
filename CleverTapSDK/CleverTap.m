@@ -1165,12 +1165,6 @@ static BOOL sharedInstanceErrorLogged;
 - (void)flushQueueOnResignActive {
     CleverTapLogInternal(self.config.logLevel, @"%@: app resigning active, flushing queued events", self);
 
-    // Cancel the delayed flush from scheduleQueueFlush, this flush replaces it.
-    // It runs on the main queue so it also covers scheduleQueueFlush blocks already waiting there.
-    dispatch_async(dispatch_get_main_queue(), ^{
-        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(flushQueue) object:nil];
-    });
-
     // Keep the app running until the flush finishes, in case it moves to the background next.
     // The task id is only read and written on the main thread, where UIKit also calls the expiration handler.
     UIApplication *application = [CTUIUtils getSharedApplication];
@@ -1183,6 +1177,7 @@ static BOOL sharedInstanceErrorLogged;
     };
     backgroundTask = [application beginBackgroundTaskWithName:@"CleverTapFlushQueue" expirationHandler:endBackgroundTask];
 
+    // flushQueue also cancels the pending delayed flush.
     [self flushQueue];
     // flushQueue sends on the serial queue, so this block runs after the send is done.
     [self.dispatchQueueManager runSerialAsync:^{
@@ -2337,9 +2332,21 @@ static BOOL sharedInstanceErrorLogged;
     });
 }
 
+- (void)cancelDelayedQueueFlush {
+    // Runs on the main queue, after any scheduleQueueFlush blocks already waiting there.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(flushQueue) object:nil];
+    });
+}
+
 - (void)flushQueue {
+    // This flush sends everything queued so far, so a pending delayed flush would find nothing left to send.
+    [self cancelDelayedQueueFlush];
     [self.domainFactory runSerialAsyncEnsureHandshake:nil];
     [self.dispatchQueueManager runSerialAsync:^{
+        // Events processed on the serial queue while this flush waited scheduled their own delayed flush, cancel those too.
+        // This runs before the send, so the retry that a failed send schedules is kept.
+        [self cancelDelayedQueueFlush];
         if ([self isMuted]) {
             [self clearQueues];
         } else {
