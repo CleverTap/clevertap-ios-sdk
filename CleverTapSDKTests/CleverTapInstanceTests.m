@@ -15,6 +15,8 @@
 #import "CleverTap+Tests.h"
 #import <OCMock/OCMock.h>
 #import "CTConstants.h"
+#import "CTDispatchQueueManager.h"
+#import "CTUIUtils.h"
 #import "CTInAppEvaluationManager.h"
 #import "CTInAppDisplayManager.h"
 #import "CTInAppFCManager.h"
@@ -1135,6 +1137,328 @@
     XCTAssertEqual(self.cleverTapInstance.eventsQueue.count, 0);
     [mockInstance stopMocking];
     [mockDispatch stopMocking];
+}
+
+#pragma mark - flushQueue cancels the delayed flush
+
+// Lets the real flushQueue run with no handshake, and with sendQueues replaced by the given block.
+// Adds the time of each flushQueue call on the main thread, where a delayed flush fires, to mainThreadFlushes.
+// Event processing calls flushQueue directly on the serial queue, so those calls are not counted.
+// Returns the partial mocks to stop at the end of the test.
+- (NSArray *)mockFlushQueueCountingMainThreadFlushes:(NSMutableArray *)mainThreadFlushes sendQueues:(void (^)(void))sendQueues {
+    return [self mockFlushQueueCountingMainThreadFlushes:mainThreadFlushes sendQueues:sendQueues domain:nil handshake:nil];
+}
+
+// Same as above. When domain is given, it decides the instance's redirect domain, and must return a string literal or nil.
+// When handshake is given, it runs in place of the handshake step of flushQueue.
+- (NSArray *)mockFlushQueueCountingMainThreadFlushes:(NSMutableArray *)mainThreadFlushes
+                                          sendQueues:(void (^)(void))sendQueues
+                                              domain:(NSString *(^)(void))domain
+                                           handshake:(void (^)(void))handshake {
+    // Earlier tests can leave blocks on the main queue, such as the cancel a flush posts. Let them run now,
+    // so they can't remove a delayed flush this test sets up.
+    XCTestExpectation *drained = [self expectationWithDescription:@"main queue drained"];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [drained fulfill];
+    });
+    [self waitForExpectations:@[drained] timeout:1.0];
+
+    id mockDomainFactory = OCMPartialMock(self.cleverTapInstance.domainFactory);
+    OCMStub([mockDomainFactory runSerialAsyncEnsureHandshake:OCMOCK_ANY]).andDo(^(NSInvocation *invocation) {
+        if (handshake) {
+            handshake();
+        }
+    });
+    if (domain) {
+        OCMStub([mockDomainFactory redirectDomain]).andDo(^(NSInvocation *invocation) {
+            __unsafe_unretained NSString *value = domain();
+            [invocation setReturnValue:&value];
+        });
+    }
+    id mockInstance = OCMPartialMock(self.cleverTapInstance);
+    OCMStub([mockInstance isMuted]).andReturn(NO);
+    // Other SDK work on the shared instance keeps scheduling delayed flushes, keep it out of these tests
+    OCMStub([mockInstance scheduleQueueFlush]);
+    OCMStub([mockInstance sendQueues]).andDo(^(NSInvocation *invocation) {
+        if (sendQueues) {
+            sendQueues();
+        }
+    });
+    OCMStub([mockInstance flushQueue]).andDo(^(NSInvocation *invocation) {
+        if ([NSThread isMainThread]) {
+            [mainThreadFlushes addObject:[NSDate date]];
+        }
+    }).andForwardToRealObject();
+    return @[mockInstance, mockDomainFactory];
+}
+
+// Runs the main run loop until a delayed flush scheduled now would have fired
+- (void)waitPastDelayedFlush {
+    NSTimeInterval wait = CLTAP_PUSH_DELAY_SECONDS + 0.5;
+    XCTestExpectation *waited = [self expectationWithDescription:@"waited past the flush delay"];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [waited fulfill];
+    });
+    [self waitForExpectations:@[waited] timeout:wait + 2];
+}
+
+- (void)test_flushQueue_cancelsPendingDelayedFlush {
+    NSMutableArray *mainThreadFlushes = [NSMutableArray array];
+    NSArray *mocks = [self mockFlushQueueCountingMainThreadFlushes:mainThreadFlushes sendQueues:nil];
+    id mockInstance = mocks[0];
+
+    // What scheduleQueueFlush does on the main queue for an event logged just before this flush
+    [self.cleverTapInstance performSelector:@selector(flushQueue) withObject:nil afterDelay:CLTAP_PUSH_DELAY_SECONDS];
+    [mockInstance flushQueue];
+    XCTAssertEqual(mainThreadFlushes.count, 1);
+
+    [self waitPastDelayedFlush];
+
+    XCTAssertEqual(mainThreadFlushes.count, 1);
+    [mockInstance stopMocking];
+    [mocks[1] stopMocking];
+}
+
+- (void)test_flushQueue_cancelsDelayedFlushScheduledWhileItWaited {
+    NSMutableArray<NSDate *> *mainThreadFlushes = [NSMutableArray array];
+    // Both only used on the serial queue
+    __block BOOL eventScheduledDelayedFlush = NO;
+    __block BOOL markerPosted = NO;
+    // A flush posts its serial queue cancel to the main queue right before it sends. The first send after the
+    // event below scheduled its delayed flush posts this marker, so it runs on the main queue right after that cancel.
+    __block NSDate *cancelRanAt = nil;
+    XCTestExpectation *reachedSend = [self expectationWithDescription:@"flush reached its send"];
+    NSArray *mocks = [self mockFlushQueueCountingMainThreadFlushes:mainThreadFlushes sendQueues:^{
+        if (!eventScheduledDelayedFlush || markerPosted) return;
+        markerPosted = YES;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            cancelRanAt = [NSDate date];
+            [reachedSend fulfill];
+        });
+    }];
+    id mockInstance = mocks[0];
+
+    // An event still waiting on the serial queue ahead of the flush, like processEvent, schedules its
+    // delayed flush only after flushQueue was called, so the cancel made when flushQueue is called misses it
+    dispatch_semaphore_t releaseEvent = dispatch_semaphore_create(0);
+    CleverTap *instance = self.cleverTapInstance;
+    [self.cleverTapInstance.dispatchQueueManager runSerialAsync:^{
+        dispatch_semaphore_wait(releaseEvent, dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC));
+        // What scheduleQueueFlush does for that event
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [instance performSelector:@selector(flushQueue) withObject:nil afterDelay:CLTAP_PUSH_DELAY_SECONDS];
+        });
+        eventScheduledDelayedFlush = YES;
+    }];
+    [mockInstance flushQueue];
+    XCTAssertEqual(mainThreadFlushes.count, 1);
+
+    // Let the cancel made when flushQueue was called run before the event schedules its delayed flush
+    XCTestExpectation *callTimeCancelRan = [self expectationWithDescription:@"call time cancel ran"];
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [callTimeCancelRan fulfill];
+    });
+    [self waitForExpectations:@[callTimeCancelRan] timeout:1.0];
+    dispatch_semaphore_signal(releaseEvent);
+
+    [self waitForExpectations:@[reachedSend] timeout:5.0];
+    [self waitPastDelayedFlush];
+
+    // Other work on the shared test instance's serial queue can hold the flush back until the delayed
+    // flush has already fired, and no cancel can catch that. Only a delayed flush that still fires after
+    // the serial queue cancel ran means the cancel missed it.
+    NSUInteger flushesAfterCancel = 0;
+    for (NSDate *flushedAt in mainThreadFlushes) {
+        if (cancelRanAt && [flushedAt compare:cancelRanAt] == NSOrderedDescending) {
+            flushesAfterCancel++;
+        }
+    }
+    XCTAssertNotNil(cancelRanAt);
+    XCTAssertEqual(flushesAfterCancel, 0);
+    [mockInstance stopMocking];
+    [mocks[1] stopMocking];
+}
+
+- (void)test_flushQueue_keepsRetryScheduledByFailedSend {
+    NSMutableArray *mainThreadFlushes = [NSMutableArray array];
+    CleverTap *instance = self.cleverTapInstance;
+    // Both only used on the serial queue
+    __block BOOL armed = NO;
+    __block BOOL failedOnce = NO;
+    NSArray *mocks = [self mockFlushQueueCountingMainThreadFlushes:mainThreadFlushes sendQueues:^{
+        // This flush's send fails, and sendQueue schedules a retry the way scheduleQueueFlush does
+        if (!armed || failedOnce) return;
+        failedOnce = YES;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [instance performSelector:@selector(flushQueue) withObject:nil afterDelay:CLTAP_PUSH_DELAY_SECONDS];
+        });
+    }];
+    id mockInstance = mocks[0];
+
+    // Other work on the shared test instance can flush from the serial queue too. Arm the failure right
+    // before this flush's send, so the retry comes from this flush and not from one that runs before it.
+    [self.cleverTapInstance.dispatchQueueManager runSerialAsync:^{
+        armed = YES;
+    }];
+    [mockInstance flushQueue];
+
+    [self waitPastDelayedFlush];
+
+    // The flush itself, then the retry
+    XCTAssertEqual(mainThreadFlushes.count, 2);
+    [mockInstance stopMocking];
+    [mocks[1] stopMocking];
+}
+
+- (void)test_flushQueue_withoutADomain_keepsDelayedFlushToRetryTheHandshake {
+    // No region and no saved domain, and the handshake fails, so the domain stays empty. The flush sends nothing
+    // and schedules no retry, so the pending delayed flush has to stay to try the handshake again.
+    NSMutableArray *mainThreadFlushes = [NSMutableArray array];
+    NSArray *mocks = [self mockFlushQueueCountingMainThreadFlushes:mainThreadFlushes sendQueues:nil domain:^NSString *{
+        return nil;
+    } handshake:nil];
+    id mockInstance = mocks[0];
+
+    [self.cleverTapInstance performSelector:@selector(flushQueue) withObject:nil afterDelay:CLTAP_PUSH_DELAY_SECONDS];
+    [mockInstance flushQueue];
+
+    [self waitPastDelayedFlush];
+
+    // The flush itself, then the delayed flush
+    XCTAssertEqual(mainThreadFlushes.count, 2);
+    [mockInstance stopMocking];
+    [mocks[1] stopMocking];
+}
+
+- (void)test_flushQueue_cancelsDelayedFlushOnceTheHandshakeGivesADomain {
+    // There's no domain when flushQueue is called, so the first cancel is skipped. The handshake then gets a
+    // domain, so the cancel before the send runs, because this flush will send.
+    NSMutableArray *mainThreadFlushes = [NSMutableArray array];
+    CTDispatchQueueManager *dispatchQueueManager = self.cleverTapInstance.dispatchQueueManager;
+    __block BOOL handshakeDone = NO;
+    NSArray *mocks = [self mockFlushQueueCountingMainThreadFlushes:mainThreadFlushes sendQueues:nil domain:^NSString *{
+        return handshakeDone ? @"test.clevertap-prod.com" : nil;
+    } handshake:^{
+        [dispatchQueueManager runSerialAsync:^{
+            handshakeDone = YES;
+        }];
+    }];
+    id mockInstance = mocks[0];
+
+    [self.cleverTapInstance performSelector:@selector(flushQueue) withObject:nil afterDelay:CLTAP_PUSH_DELAY_SECONDS];
+    [mockInstance flushQueue];
+
+    [self waitPastDelayedFlush];
+
+    XCTAssertTrue(handshakeDone);
+    XCTAssertEqual(mainThreadFlushes.count, 1);
+    [mockInstance stopMocking];
+    [mocks[1] stopMocking];
+}
+
+#pragma mark - flushQueueOnResignActive
+
+- (void)test_applicationWillResignActive_flushesQueueRightAway {
+    id mockInstance = OCMPartialMock(self.cleverTapInstance);
+    OCMStub([mockInstance isMuted]).andReturn(NO);
+    OCMExpect([mockInstance flushQueue]);
+
+    [mockInstance applicationWillResignActive:nil];
+
+    OCMVerifyAll(mockInstance);
+    [mockInstance stopMocking];
+}
+
+- (void)test_applicationWillResignActive_whenMuted_doesNotFlush {
+    id mockInstance = OCMPartialMock(self.cleverTapInstance);
+    OCMStub([mockInstance isMuted]).andReturn(YES);
+    [[mockInstance reject] flushQueueOnResignActive];
+    [[mockInstance reject] flushQueue];
+
+    [mockInstance applicationWillResignActive:nil];
+
+    OCMVerifyAll(mockInstance);
+    [mockInstance stopMocking];
+}
+
+- (void)test_flushQueueOnResignActive_endsBackgroundTaskAfterFlush {
+    id mockApp = OCMClassMock([UIApplication class]);
+    id mockUtils = OCMClassMock([CTUIUtils class]);
+    OCMStub(ClassMethod([mockUtils getSharedApplication])).andReturn(mockApp);
+    UIBackgroundTaskIdentifier taskId = 42;
+    OCMStub([mockApp beginBackgroundTaskWithName:@"CleverTapFlushQueue" expirationHandler:OCMOCK_ANY]).andReturn(taskId);
+
+    // The flush work is still on the serial queue when the background task would end too early
+    __block BOOL flushFinished = NO;
+    __block BOOL flushFinishedWhenTaskEnded = NO;
+    CTDispatchQueueManager *dispatchQueueManager = self.cleverTapInstance.dispatchQueueManager;
+    id mockInstance = OCMPartialMock(self.cleverTapInstance);
+    OCMStub([mockInstance flushQueue]).andDo(^(NSInvocation *invocation) {
+        [dispatchQueueManager runSerialAsync:^{
+            [NSThread sleepForTimeInterval:0.2];
+            flushFinished = YES;
+        }];
+    });
+    XCTestExpectation *ended = [self expectationWithDescription:@"background task ended"];
+    OCMStub([mockApp endBackgroundTask:taskId]).andDo(^(NSInvocation *invocation) {
+        flushFinishedWhenTaskEnded = flushFinished;
+        [ended fulfill];
+    });
+
+    [mockInstance flushQueueOnResignActive];
+
+    [self waitForExpectations:@[ended] timeout:2.0];
+    XCTAssertTrue(flushFinishedWhenTaskEnded);
+    [mockInstance stopMocking];
+    [mockUtils stopMocking];
+    [mockApp stopMocking];
+}
+
+- (void)test_flushQueueOnResignActive_whenTaskExpires_endsItOnlyOnce {
+    id mockApp = OCMClassMock([UIApplication class]);
+    id mockUtils = OCMClassMock([CTUIUtils class]);
+    OCMStub(ClassMethod([mockUtils getSharedApplication])).andReturn(mockApp);
+    UIBackgroundTaskIdentifier taskId = 42;
+    __block void (^expirationHandler)(void) = nil;
+    OCMStub([mockApp beginBackgroundTaskWithName:OCMOCK_ANY expirationHandler:[OCMArg checkWithBlock:^BOOL(id handler) {
+        expirationHandler = [handler copy];
+        return YES;
+    }]]).andReturn(taskId);
+    __block int endCount = 0;
+    OCMStub([mockApp endBackgroundTask:taskId]).andDo(^(NSInvocation *invocation) {
+        endCount++;
+    });
+
+    // Hold the flush on the serial queue so the task expires before the flush is done
+    dispatch_semaphore_t releaseFlush = dispatch_semaphore_create(0);
+    CTDispatchQueueManager *dispatchQueueManager = self.cleverTapInstance.dispatchQueueManager;
+    id mockInstance = OCMPartialMock(self.cleverTapInstance);
+    OCMStub([mockInstance flushQueue]).andDo(^(NSInvocation *invocation) {
+        [dispatchQueueManager runSerialAsync:^{
+            dispatch_semaphore_wait(releaseFlush, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC));
+        }];
+    });
+
+    [mockInstance flushQueueOnResignActive];
+    XCTAssertNotNil(expirationHandler);
+    // UIKit calls the expiration handler on the main thread, like this test
+    expirationHandler();
+    XCTAssertEqual(endCount, 1);
+
+    // Let the flush finish, then wait for the serial queue and the main queue to drain
+    dispatch_semaphore_signal(releaseFlush);
+    XCTestExpectation *drained = [self expectationWithDescription:@"queues drained"];
+    [dispatchQueueManager runSerialAsync:^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [drained fulfill];
+        });
+    }];
+    [self waitForExpectations:@[drained] timeout:3.0];
+
+    XCTAssertEqual(endCount, 1);
+    [mockInstance stopMocking];
+    [mockUtils stopMocking];
+    [mockApp stopMocking];
 }
 
 #pragma mark - clearQueue
