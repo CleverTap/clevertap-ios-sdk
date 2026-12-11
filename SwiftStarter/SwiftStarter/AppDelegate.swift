@@ -47,6 +47,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
                 Activity<FoodOrderActivityAttributes>.self,
                 name: "FoodOrderActivityAttributes"
             )
+            // Football match is the broadcast (channel) sample. Each attributes type gets its own
+            // push-to-start token from iOS, so it is registered on its own.
+            CleverTap.sharedInstance()?.registerPushToStart(
+                Activity<FootballMatchActivityAttributes>.self,
+                name: "FootballMatchActivityAttributes"
+            )
         }
 
         // IMPRESSION: start the observer that fires the impression API automatically when an
@@ -136,19 +142,35 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
         if url.scheme == "swiftstarter", url.host == "liveactivity",
            let components = URLComponents(url: url, resolvingAgainstBaseURL: false) {
             let activityId = components.queryItems?.first(where: { $0.name == "tag" })?.value ?? ""
+            let type = components.queryItems?.first(where: { $0.name == "type" })?.value
             if !activityId.isEmpty, #available(iOS 16.2, *) {
-                if let activity = Activity<FoodOrderActivityAttributes>.activities.first(where: {
-                    $0.attributes.wzrk?.wzrk_activityId == activityId
-                }) {
-                    CleverTap.sharedInstance()?.recordLiveActivityClicked(activity)
-                } else {
-                    // Activity no longer running — report with what the deep-link carried.
-                    CleverTap.sharedInstance()?.recordLiveActivityClicked(wzrk: ["wzrk_activityId": activityId])
-                }
+                recordLiveActivityClick(activityId: activityId, type: type)
             }
         }
 
         return true
+    }
+
+    /// Looks up the tapped activity in the list for its attributes type (the `type` query item
+    /// of the widget URL) and records the click with its current wzrk.
+    @available(iOS 16.2, *)
+    private func recordLiveActivityClick(activityId: String, type: String?) {
+        let cleverTap = CleverTap.sharedInstance()
+        if type == "FootballMatchActivityAttributes" {
+            if let activity = Activity<FootballMatchActivityAttributes>.activities.first(where: {
+                $0.attributes.wzrk?.wzrk_activityId == activityId
+            }) {
+                cleverTap?.recordLiveActivityClicked(activity)
+                return
+            }
+        } else if let activity = Activity<FoodOrderActivityAttributes>.activities.first(where: {
+            $0.attributes.wzrk?.wzrk_activityId == activityId
+        }) {
+            cleverTap?.recordLiveActivityClicked(activity)
+            return
+        }
+        // The activity is no longer running, so report with what the deep link carried.
+        cleverTap?.recordLiveActivityClicked(wzrk: ["wzrk_activityId": activityId])
     }
     
     // MARK: - Application Life cycle
