@@ -48,11 +48,13 @@ class AppDelegate: UIResponder, UIApplicationDelegate, UNUserNotificationCenterD
                 name: "FoodOrderActivityAttributes"
             )
             // Football match is the broadcast (channel) sample. Each attributes type gets its own
-            // push-to-start token from iOS, so it is registered on its own.
-            CleverTap.sharedInstance()?.registerPushToStart(
-                Activity<FootballMatchActivityAttributes>.self,
-                name: "FootballMatchActivityAttributes"
-            )
+            // push-to-start token from iOS, but the backend keeps only one token per device, so
+            // register one type at a time. To test the football card, uncomment this and comment
+            // out the Food Order registration above.
+//            CleverTap.sharedInstance()?.registerPushToStart(
+//                Activity<FootballMatchActivityAttributes>.self,
+//                name: "FootballMatchActivityAttributes"
+//            )
         }
 
         // IMPRESSION: start the observer that fires the impression API automatically when an

@@ -33,23 +33,34 @@ struct FootballMatchLiveActivityWidget: Widget {
                         .fontWeight(.semibold)
                         .monospacedDigit()
                         .foregroundColor(.green)
+                        .modifier(NumberRoll(value: context.state.minute))
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(context.state.lastEvent ?? context.attributes.competition)
+                    let highlight = context.state.lastEvent ?? context.attributes.competition
+                    Text(highlight)
                         .font(.caption)
                         .foregroundColor(.secondary)
                         .lineLimit(1)
+                        .modifier(SlideInOnChange(value: highlight))
                 }
             } compactLeading: {
-                Text("\(context.attributes.homeShort) \(context.state.homeScore)")
-                    .font(.caption2)
-                    .fontWeight(.semibold)
-                    .monospacedDigit()
+                HStack(spacing: 3) {
+                    Text(context.attributes.homeShort)
+                    Text("\(context.state.homeScore)")
+                        .modifier(NumberRoll(value: context.state.homeScore))
+                }
+                .font(.caption2)
+                .fontWeight(.semibold)
+                .monospacedDigit()
             } compactTrailing: {
-                Text("\(context.state.awayScore) \(context.attributes.awayShort)")
-                    .font(.caption2)
-                    .fontWeight(.semibold)
-                    .monospacedDigit()
+                HStack(spacing: 3) {
+                    Text("\(context.state.awayScore)")
+                        .modifier(NumberRoll(value: context.state.awayScore))
+                    Text(context.attributes.awayShort)
+                }
+                .font(.caption2)
+                .fontWeight(.semibold)
+                .monospacedDigit()
             } minimal: {
                 Image(systemName: "soccerball")
                     .foregroundColor(.green)
@@ -101,6 +112,7 @@ struct FootballTeamScoreView: View {
                 .font(.title2)
                 .fontWeight(.bold)
                 .monospacedDigit()
+                .modifier(NumberRoll(value: score))
         }
     }
 }
@@ -134,27 +146,35 @@ struct FootballMatchLockScreenView: View {
                     .fontWeight(.semibold)
                     .monospacedDigit()
                     .foregroundColor(state.period == "FT" ? Self.muted : Self.live)
+                    .modifier(NumberRoll(value: state.minute))
             }
 
-            // Scoreboard
+            // Scoreboard. Each score is its own Text so only the digit that changed rolls.
             HStack(alignment: .center) {
                 teamColumn(name: attributes.homeTeam, short: attributes.homeShort)
                 Spacer()
-                Text("\(state.homeScore)  -  \(state.awayScore)")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundColor(.white)
+                HStack(spacing: 10) {
+                    Text("\(state.homeScore)")
+                        .modifier(NumberRoll(value: state.homeScore))
+                    Text("-")
+                    Text("\(state.awayScore)")
+                        .modifier(NumberRoll(value: state.awayScore))
+                }
+                .font(.system(size: 30, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .foregroundColor(.white)
                 Spacer()
                 teamColumn(name: attributes.awayTeam, short: attributes.awayShort)
             }
 
-            // Latest highlight
+            // Latest highlight. A new event slides up in place of the old one.
             if let lastEvent = state.lastEvent, !lastEvent.isEmpty {
                 Text(lastEvent)
                     .font(.subheadline)
                     .foregroundColor(.white)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .modifier(SlideInOnChange(value: lastEvent))
             }
         }
     }
@@ -170,5 +190,47 @@ struct FootballMatchLockScreenView: View {
                 .lineLimit(1)
         }
         .frame(width: 80)
+    }
+}
+
+// MARK: - Update animations
+//
+// A Live Activity animates only between two pushed states, and each animation can last at most
+// two seconds. On iOS 16 the system ignores animation modifiers and keeps only built-in
+// transitions. With Always On (reduced luminance) the system skips animations, so these
+// modifiers leave the view unchanged in that case.
+
+/// Rolls the digits up or down when a score or the match minute changes.
+@available(iOS 16.2, *)
+private struct NumberRoll: ViewModifier {
+    let value: Int
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+
+    func body(content: Content) -> some View {
+        if #available(iOS 17.0, *) {
+            if isLuminanceReduced {
+                content
+            } else {
+                content
+                    .contentTransition(.numericText(value: Double(value)))
+                    .animation(.spring(duration: 0.6, bounce: 0.35), value: value)
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// Slides a new line of text up from the bottom when its value changes, such as a new goal
+/// or the half time whistle.
+@available(iOS 16.2, *)
+private struct SlideInOnChange<Value: Hashable>: ViewModifier {
+    let value: Value
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+
+    func body(content: Content) -> some View {
+        content
+            .id(value)
+            .transition(isLuminanceReduced ? .identity : .push(from: .bottom))
     }
 }
