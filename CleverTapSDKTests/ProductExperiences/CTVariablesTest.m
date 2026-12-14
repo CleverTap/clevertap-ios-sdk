@@ -14,7 +14,6 @@
 #import "CTPreferences.h"
 #import "CTConstants.h"
 #import "CleverTapSDKTests-Swift.h"
-#import "CTFileDownloadTestHelper.h"
 
 @interface CTVariablesTest : XCTestCase
 

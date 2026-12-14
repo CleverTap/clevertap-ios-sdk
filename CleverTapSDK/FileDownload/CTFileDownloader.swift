@@ -13,33 +13,15 @@
 //    CleverTap+InAppsResponseHandler), and the CocoaPods build surfaces only *public* @objc Swift to
 //    the framework's own ObjC — so the class + its 6 public methods + `initWithConfig:` stay public.
 //    Its public API exposes only Foundation / CleverTapInstanceConfig types, so nothing private leaks
-//    into the distributed .swiftinterface. See [[swift-objc-visibility-pods-vs-xcframework]]. The test
-//    double CTFileDownloaderMock subclasses it from the test target via `@testable import`, which relaxes
-//    the non-open subclassing/overriding restriction — so `public` (not `open`) is enough and the class
-//    is not needlessly left open to SDK consumers. (An ObjC subclass is impossible either way: Swift
-//    stamps `objc_subclassing_restricted` on every class in a non-resilient framework module, public or
-//    open alike — which is why the Mock had to move from ObjC to Swift.)
-//  - Test-support surface, after the Phase-3 cleanup (ObjC `CTFileDownloaderTests.m` retired). The Swift
-//    suites reach every internal via `@testable import`, so most internals are now plain `internal` (no
-//    `@objc`). What remains ObjC-visible, and why:
-//      • `storageKeyWithSuffix:` — `@objc` because `CTFileDownloadTestHelper.m` (ObjC) still calls it (via
-//        the trimmed `CTFileDownloader+Tests.h` category). `removeAllAssetsWithCompletion:` likewise (also
-//        a mock override, below).
-//      • `currentTimeInterval` / `removeInactiveExpiredAssets:` / `deleteFiles:withCompletionBlock:` /
-//        `removeAllAssetsWithCompletion:` / `downloadFiles:withCompletionBlock:` stay `@objc dynamic` —
-//        the (permanent) Swift test mocks override them. `dynamic`: CTFileDownloader calls four of them on
-//        `self` internally; a non-dynamic method is vtable-dispatched there, which can bypass a subclass
-//        override — `dynamic` forces objc_msgSend so the mock interception always fires. (This matched the
-//        original all-ObjC dispatch; kept robust regardless of mock language.)
-//    See [[matchers-objc-pin-cleanup]], [[migration-phase-cadence]], [[objc-mock-subclass-must-go-swift]].
+//    into the distributed .swiftinterface. See [[swift-objc-visibility-pods-vs-xcframework]].
 //
 //  Migration notes:
 //  - ObjC `@synchronized(self)` → `synchronized(self)` (objc_sync_enter/exit on the same object), so the
 //    exact mutual exclusion is preserved — including the original's asymmetry (urlsExpiry is read
 //    unsynchronized in removeInactiveExpiredAssets, exactly as before).
-//  - `urlsExpiry` stays an `NSMutableDictionary` (not a Swift Dictionary): it is reference-shared with
-//    the ObjC/Swift tests and persisted/compared as an NSDictionary, and nothing depends on a Swift
-//    value copy. Values are NSNumbers wrapping the ObjC `@(long + NSTimeInterval)` doubles, unchanged.
+//  - `urlsExpiry` stays an `NSMutableDictionary` (not a Swift Dictionary): it is persisted/compared as an
+//    NSDictionary and nothing depends on a Swift value copy. Values are NSNumbers wrapping the ObjC
+//    `@(long + NSTimeInterval)` doubles, unchanged.
 //  - CLTAP_* macros (#defines, Swift-invisible) live in CTConstants.swift (the File Assets / In-App
 //    Notifications sections) — referenced as CTConstants.*, not inlined.
 //  - `CleverTapLogInternal(level, ...)` is a macro → `logInternal(...)`, mirroring it (format only when
@@ -47,7 +29,7 @@
 //  - Malformed URL strings: `URL(string:)` returning nil is skipped / returns nil gracefully, matching
 //    CTFileDownloadManager.swift's own nil-URL handling. (The ObjC original fed a nil NSURL straight
 //    into the now-Swift manager, which traps on a nil non-optional URL — i.e. it would crash. Valid
-//    URLs — every real caller and every test — flow through identically.)
+//    URLs — every real caller — flow through identically.)
 //  - The SDWebImage legacy-asset cleanup stays behind `#if !CLEVERTAP_NO_INAPP_SUPPORT`, which is a
 //    Swift active compilation condition in the no-in-app build configs (matching the ObjC `#if`).
 
@@ -265,7 +247,6 @@ private func synchronized<T>(_ lock: Any, _ body: () -> T) -> T {
         CTPreferences.put(currentTimeInterval(), forKey: storageKey(withSuffix: CTConstants.fileAssetsLastDeletedTs))
     }
 
-    @objc(storageKeyWithSuffix:)
     func storageKey(withSuffix suffix: String) -> String {
         return "\(config.accountId):\(suffix)"
     }

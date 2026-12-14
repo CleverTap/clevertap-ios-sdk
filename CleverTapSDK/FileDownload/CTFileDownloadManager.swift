@@ -13,11 +13,8 @@
 //    framework's own ObjC, so it must be public. Its public API exposes only Foundation /
 //    CleverTapInstanceConfig types, so nothing private leaks into the distributed .swiftinterface.
 //    See [[swift-objc-visibility-pods-vs-xcframework]].
-//  - The test-only surface (session / fileManager / semaphoreTimeout / init(config:) /
-//    downloadSingleFile / deleteSingleFile) is plain `internal`: the Swift tests reach it via
-//    `@testable import`. It carried `@objc` pins for the ObjC test, which has since been retired
-//    (Phase 3); with no ObjC consumer left, the pins were dropped. The internal callers are all
-//    Swift-to-Swift.
+//  - Members not part of that public API (session / fileManager / semaphoreTimeout / init(config:) /
+//    downloadSingleFile / deleteSingleFile) are plain `internal`; all their callers are Swift-to-Swift.
 //
 //  Migration notes:
 //  - ⚠️ Filenames use `-[NSString hash]` (NOT Swift's randomized `String.hashValue`) in its UNSIGNED
@@ -254,7 +251,7 @@ private func synchronized<T>(_ lock: Any, _ body: () -> T) -> T {
         }
     }
 
-    // MARK: - Private / test-only methods
+    // MARK: - Private / internal methods
 
     func downloadSingleFile(_ url: URL, completed completedBlock: @escaping (Bool) -> Void) {
         let downloadTask = session.downloadTask(with: url) { [self] location, response, error in
