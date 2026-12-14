@@ -28,7 +28,8 @@
 //  - The in-progress maps are plain Swift collections (private, no ObjC consumer); the per-call status
 //    dictionaries stay NSMutableDictionary (reference semantics across the concurrent queues) and are
 //    bridged to `[String: NSNumber]` at the completion boundary.
-//  - CLTAP_* macros (#defines, Swift-invisible) are inlined with their CTConstants.h values.
+//  - CLTAP_* macros (#defines, Swift-invisible) live in CTConstants.swift (the File Assets / General
+//    data sections) — referenced as CTConstants.*, not inlined.
 //  - `CleverTapLogInternal(level, ...)` is a macro → `logInternal(...)`, which mirrors it (format only
 //    when the config log level is >= 1; logs at CTLogger debug).
 
@@ -53,11 +54,8 @@ private func synchronized<T>(_ lock: Any, _ body: () -> T) -> T {
     var fileManager: FileManager
     var semaphoreTimeout: TimeInterval
 
-    // CLTAP_* (#defines in CTConstants.h)
-    private static let filesDirectoryName = "CleverTap_Files"     // CLTAP_FILES_DIRECTORY_NAME
-    private static let requestTimeout: TimeInterval = 10          // CLTAP_REQUEST_TIME_OUT_INTERVAL
-    private static let resourceTimeout: TimeInterval = 25         // CLTAP_FILE_RESOURCE_TIME_OUT_INTERVAL
-    private static let maxConcurrency = 10                        // CLTAP_FILE_MAX_CONCURRENCY_COUNT
+    // Constants live in CTConstants.swift (see CTConstants.filesDirectoryName / requestTimeout /
+    // fileResourceTimeout / fileMaxConcurrency).
 
     private static var shared: CTFileDownloadManager?
     private static let sharedLock = NSLock()
@@ -80,13 +78,13 @@ private func synchronized<T>(_ lock: Any, _ body: () -> T) -> T {
     init(config: CleverTapInstanceConfig) {
         self.config = config
         let documents = NSSearchPathForDirectoriesInDomains(.documentDirectory, .userDomainMask, true).first ?? ""
-        self.documentsDirectory = (documents as NSString).appendingPathComponent(Self.filesDirectoryName)
+        self.documentsDirectory = (documents as NSString).appendingPathComponent(CTConstants.filesDirectoryName)
 
         let sc = URLSessionConfiguration.default
-        sc.timeoutIntervalForRequest = Self.requestTimeout
-        sc.timeoutIntervalForResource = Self.resourceTimeout
+        sc.timeoutIntervalForRequest = CTConstants.requestTimeout
+        sc.timeoutIntervalForResource = CTConstants.fileResourceTimeout
         // Timeout of (resource timeout + 5) seconds for acquiring the semaphore.
-        self.semaphoreTimeout = Self.resourceTimeout + 5
+        self.semaphoreTimeout = CTConstants.fileResourceTimeout + 5
 
         self.session = URLSession(configuration: sc)
         self.fileManager = FileManager.default
@@ -100,7 +98,7 @@ private func synchronized<T>(_ lock: Any, _ body: () -> T) -> T {
                               withCompletionBlock completion: @escaping ([String: NSNumber]) -> Void) {
         let group = DispatchGroup()
         let concurrentQueue = DispatchQueue.global(qos: .default)
-        let semaphore = DispatchSemaphore(value: Self.maxConcurrency)
+        let semaphore = DispatchSemaphore(value: CTConstants.fileMaxConcurrency)
         let filesDownloadStatus = NSMutableDictionary()
 
         for url in urls {

@@ -9,7 +9,7 @@
 #import "CTFileDownloadTestHelper.h"
 #import <OHHTTPStubs/HTTPStubs.h>
 
-#import "CTFileDownloaderMock.h"
+#import "CleverTapSDKTests-Swift.h"
 #import "CTFileDownloader+Tests.h"
 #import <XCTest/XCTest.h>
 #import "CTPreferences.h"

@@ -37,3 +37,12 @@
 #import "NSFileManagerMock.h"
 #import "NSURLSessionMock.h"
 #import <OHHTTPStubs/HTTPStubs.h>
+
+// CTFileDownloaderTests.swift drives CTFileDownloader (now Swift) via @testable import — it reaches the
+// internal members directly, so CTFileDownloader+Tests.h is NOT imported here (doing so would re-declare
+// those members through the category and make every use ambiguous for Swift). The ObjC suite still
+// imports +Tests.h directly. The CTFileDownloaderMock Swift subclass needs no import (same test module).
+// CTPreferences and SDWebImage are used for the legacy-asset cleanup assertions.
+#import "CTPreferences.h"
+#import <SDWebImage/SDImageCache.h>
+#import <SDWebImage/SDWebImageManager.h>

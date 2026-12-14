@@ -9,27 +9,20 @@
 #ifndef CTFileDownloader_Tests_h
 #define CTFileDownloader_Tests_h
 
-#import "CTFileDownloader.h"
+// CTFileDownloader is a Swift class; its @objc interface comes from the generated header.
+#if __has_include(<CleverTapSDK/CleverTapSDK-Swift.h>)
+#import <CleverTapSDK/CleverTapSDK-Swift.h>
+#elif __has_include("CleverTapSDK-Swift.h")
+#import "CleverTapSDK-Swift.h"
+#endif
 
-// CTFileDownloadManager is a Swift class now; a forward declaration is enough for this pointer property.
-@class CTFileDownloadManager;
-
+// Internal CTFileDownloader (Swift) surface still called from ObjC test code — now only
+// CTFileDownloadTestHelper.m's cleanUpFiles:. Everything else the Swift suites reach via
+// `@testable import`, so only what ObjC still calls is declared here (and kept `@objc` on the Swift side).
 @interface CTFileDownloader(Tests)
 
-@property (nonatomic, strong) CTFileDownloadManager *fileDownloadManager;
-@property (nonatomic, strong) NSMutableDictionary<NSString *, NSNumber *> *urlsExpiry;
-@property (nonatomic) NSTimeInterval fileExpiryTime;
-- (long)currentTimeInterval;
-- (void)removeInactiveExpiredAssets:(long)lastDeletedTime;
-- (void)removeDeletedFilesFromExpiry:(NSDictionary<NSString *, id> *)status;
-- (void)updateFilesExpiryInPreference;
-- (void)updateLastDeletedTimestamp;
-- (long)lastDeletedTimestamp;
-- (void)deleteFiles:(NSArray<NSString *> *)urls withCompletionBlock:(CTFilesDeleteCompletedBlock)completion;
-- (void)removeLegacyAssets:(void (^)(void))completion;
 - (NSString *)storageKeyWithSuffix:(NSString *)suffix;
-- (void)updateFilesExpiry:(NSDictionary<NSString *, NSNumber *> *)status;
-- (void)removeAllAssetsWithCompletion:(void(^)(NSDictionary<NSString *,NSNumber *> *status))completion;
+- (void)removeAllAssetsWithCompletion:(void(^)(NSDictionary<NSString *, NSNumber *> *status))completion;
 
 @end
 

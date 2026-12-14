@@ -8,7 +8,7 @@
 
 #import <Foundation/Foundation.h>
 #import <XCTest/XCTest.h>
-#import "CTFileDownloader.h"
+@class CTFileDownloader;
 
 NS_ASSUME_NONNULL_BEGIN
 

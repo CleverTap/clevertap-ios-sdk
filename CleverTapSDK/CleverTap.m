@@ -30,7 +30,6 @@
 #if __has_include("CTImpressionManager.h")
 #import "CTImpressionManager.h"
 #endif
-#import "CTFileDownloader.h"
 #import "CTCryptMigrator.h"
 
 #if !defined(CLEVERTAP_TVOS)

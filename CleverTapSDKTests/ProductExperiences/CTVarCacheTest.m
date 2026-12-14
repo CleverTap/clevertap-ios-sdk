@@ -15,8 +15,7 @@
 #import "CTVarCacheMock.h"
 #import "CTVariables+Tests.h"
 #import "CTConstants.h"
-#import "CTFileDownloaderMock.h"
-#import "CTFileDownloader+Tests.h"
+#import "CleverTapSDKTests-Swift.h"
 #import "CTFileDownloadTestHelper.h"
 
 @interface CTVarCacheTest : XCTestCase
