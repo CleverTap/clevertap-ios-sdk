@@ -1159,7 +1159,30 @@ static BOOL sharedInstanceErrorLogged;
 
 - (void)applicationWillResignActive:(NSNotification *)notification {
     if ([self isMuted]) return;
+    [self flushQueueOnResignActive];
+}
+
+- (void)flushQueueOnResignActive {
+    CleverTapLogInternal(self.config.logLevel, @"%@: app resigning active, flushing queued events", self);
+
+    // Keep the app running until the flush finishes, in case it moves to the background next.
+    // The task id is only read and written on the main thread, where UIKit also calls the expiration handler.
+    UIApplication *application = [CTUIUtils getSharedApplication];
+    __block UIBackgroundTaskIdentifier backgroundTask = UIBackgroundTaskInvalid;
+    void (^endBackgroundTask)(void) = ^{
+        if (backgroundTask != UIBackgroundTaskInvalid) {
+            [application endBackgroundTask:backgroundTask];
+            backgroundTask = UIBackgroundTaskInvalid;
+        }
+    };
+    backgroundTask = [application beginBackgroundTaskWithName:@"CleverTapFlushQueue" expirationHandler:endBackgroundTask];
+
+    // flushQueue also cancels the pending delayed flush when there's a domain to send to.
     [self flushQueue];
+    // flushQueue sends on the serial queue, so this block runs after the send is done.
+    [self.dispatchQueueManager runSerialAsync:^{
+        dispatch_async(dispatch_get_main_queue(), endBackgroundTask);
+    }];
 }
 
 - (void)applicationDidEnterBackground:(NSNotification *)notification {
@@ -2309,13 +2332,36 @@ static BOOL sharedInstanceErrorLogged;
     });
 }
 
+- (void)cancelDelayedQueueFlush {
+    // Runs on the main queue, after any scheduleQueueFlush blocks already waiting there.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(flushQueue) object:nil];
+    });
+}
+
 - (void)flushQueue {
     [self.domainFactory runSerialAsyncEnsureHandshake:nil];
     [self.dispatchQueueManager runSerialAsync:^{
+        // This flush sends everything queued so far, so a pending delayed flush would find nothing left to send.
+        // That includes the ones set by events processed while this flush waited its turn. Cancel it before the send,
+        // so it can't fire mid-send, and so the retry that a failed send schedules is kept.
+        // Only when there's a domain to send to. This runs after the handshake, so a domain it just got counts.
+        // Without one the handshake failed, nothing is sent and no retry is scheduled, so the delayed flush is kept to
+        // try the handshake again.
+        BOOL cancelledDelayedFlush = (self.domainFactory.redirectDomain != nil);
+        if (cancelledDelayedFlush) {
+            [self cancelDelayedQueueFlush];
+        }
         if ([self isMuted]) {
             [self clearQueues];
         } else {
             [self sendQueues];
+        }
+        // Too many failed responses in a row clear the domain. The send then stops with events still queued and
+        // schedules no retry, so put back the delayed flush this flush cancelled.
+        if (cancelledDelayedFlush && !self.domainFactory.redirectDomain &&
+            (self.eventsQueue.count > 0 || self.profileQueue.count > 0 || self.notificationsQueue.count > 0)) {
+            [self scheduleQueueFlush];
         }
     }];
 }
