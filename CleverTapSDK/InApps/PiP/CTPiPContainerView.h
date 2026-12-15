@@ -45,12 +45,11 @@ NS_ASSUME_NONNULL_BEGIN
 /// Returns the controls overlay view.
 @property (nonatomic, strong, readonly) CTPiPControlsView *controlsView;
 
-/// When YES, controls are toggled on each tap and auto-hidden after 3 sec.
-@property (nonatomic, assign) BOOL autoHideControls;
-
-/// Shows controls immediately and starts the 3-sec auto-hide timer.
-/// Call this after the PiP finishes animating in for image/GIF types.
-- (void)showControlsAndScheduleAutoHide;
+/// Applies the launch-time control visibility for the configured `onTap` mode:
+/// `controls` hides the auxiliary controls (tap reveals them); `redirect` / `expand`
+/// show them persistently. The close button is always visible either way.
+/// Call this once the container has been built, before the PiP animates in.
+- (void)applyInitialControlVisibility;
 
 /// Rotate and reposition the container to match the given device orientation.
 /// Call this when UIDeviceOrientationDidChangeNotification fires.

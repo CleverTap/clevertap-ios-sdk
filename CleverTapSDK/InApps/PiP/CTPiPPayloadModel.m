@@ -289,6 +289,8 @@
 @property (nonatomic, strong, readwrite) CTPiPControlsModel *controls;
 @property (nonatomic, strong, readwrite) CTPiPOnClickModel *onClick;
 @property (nonatomic, strong, readwrite) CTPiPAnimationModel *animation;
+@property (nonatomic, readwrite) CTPiPOnTapAction onTap;
+@property (nonatomic, readwrite) BOOL closeOnPageSwitch;
 @end
 
 @implementation CTPiPConfigModel
@@ -310,8 +312,20 @@
     model.controls = [CTPiPControlsModel modelFromJSON:json[@"controls"]];
     model.onClick = [CTPiPOnClickModel modelFromJSON:json[@"onClick"]];
     model.animation = [CTPiPAnimationModel modelFromJSON:json[@"animation"]];
+    model.onTap = [CTPiPConfigModel onTapFromString:json[@"onTap"]];
+    model.closeOnPageSwitch = [json[@"closeOnPageSwitch"] boolValue];
 
     return model;
+}
+
++ (CTPiPOnTapAction)onTapFromString:(NSString *)string {
+    if ([string isEqualToString:@"redirect"]) {
+        return CTPiPOnTapActionRedirect;
+    } else if ([string isEqualToString:@"expand"]) {
+        return CTPiPOnTapActionExpand;
+    }
+    // "controls" and any unknown/absent value fall back to the controls (tap-to-reveal) behaviour.
+    return CTPiPOnTapActionControls;
 }
 
 + (CTPiPPosition)positionFromString:(NSString *)string {

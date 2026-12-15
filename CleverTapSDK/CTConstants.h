@@ -335,6 +335,7 @@ static const NSInteger kCTNdFetchTypeMeta = 8;
 #define CLTAP_CTA_TAP_OUTSIDE_DISMISS @"Tap Outside to Dismiss"
 #define CLTAP_CTA_DISMISS_BUTTON @"Dismiss Button"
 #define CLTAP_CTA_DISMISS_PIP_API @"Dismiss PiP API"
+#define CLTAP_CTA_DISMISS_PIP_PAGE_SWITCH @"Dismiss PiP Page Switch"
 
 // Split of Clicks: per-element identity and action descriptors added to the
 // Notification Clicked event for basic (native) and custom HTML in-apps.
@@ -344,6 +345,7 @@ static const NSInteger kCTNdFetchTypeMeta = 8;
 #define CLTAP_INAPP_ELEMENT_CLOSE_BUTTON @"closeButton"
 #define CLTAP_INAPP_ELEMENT_IMAGE @"image-1"
 #define CLTAP_INAPP_ELEMENT_DISMISS_API @"dismissApi"
+#define CLTAP_INAPP_ELEMENT_PAGE_SWITCH @"pageSwitch"
 #define CLTAP_INAPP_DATA_CLOSE @"close"
 
 // Advanced-builder media preload failures. The HTML template (image_interstitial.html)
