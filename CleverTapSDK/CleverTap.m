@@ -2333,9 +2333,6 @@ static BOOL sharedInstanceErrorLogged;
 }
 
 - (void)cancelDelayedQueueFlush {
-    // Only when there's a domain to send to. Without one, the flush needs a handshake first. If that fails, nothing is
-    // sent and no retry is scheduled, so the delayed flush is kept to try the handshake again.
-    if (!self.domainFactory.redirectDomain) return;
     // Runs on the main queue, after any scheduleQueueFlush blocks already waiting there.
     dispatch_async(dispatch_get_main_queue(), ^{
         [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(flushQueue) object:nil];
@@ -2343,18 +2340,28 @@ static BOOL sharedInstanceErrorLogged;
 }
 
 - (void)flushQueue {
-    // This flush sends everything queued so far, so a pending delayed flush would find nothing left to send.
-    [self cancelDelayedQueueFlush];
     [self.domainFactory runSerialAsyncEnsureHandshake:nil];
     [self.dispatchQueueManager runSerialAsync:^{
-        // Events processed on the serial queue while this flush waited scheduled their own delayed flush, cancel those too.
-        // This runs after the handshake, so a domain it just got counts, and before the send, so the retry that a
-        // failed send schedules is kept.
-        [self cancelDelayedQueueFlush];
+        // This flush sends everything queued so far, so a pending delayed flush would find nothing left to send.
+        // That includes the ones set by events processed while this flush waited its turn. Cancel it before the send,
+        // so it can't fire mid-send, and so the retry that a failed send schedules is kept.
+        // Only when there's a domain to send to. This runs after the handshake, so a domain it just got counts.
+        // Without one the handshake failed, nothing is sent and no retry is scheduled, so the delayed flush is kept to
+        // try the handshake again.
+        BOOL cancelledDelayedFlush = (self.domainFactory.redirectDomain != nil);
+        if (cancelledDelayedFlush) {
+            [self cancelDelayedQueueFlush];
+        }
         if ([self isMuted]) {
             [self clearQueues];
         } else {
             [self sendQueues];
+        }
+        // Too many failed responses in a row clear the domain. The send then stops with events still queued and
+        // schedules no retry, so put back the delayed flush this flush cancelled.
+        if (cancelledDelayedFlush && !self.domainFactory.redirectDomain &&
+            (self.eventsQueue.count > 0 || self.profileQueue.count > 0 || self.notificationsQueue.count > 0)) {
+            [self scheduleQueueFlush];
         }
     }];
 }
