@@ -43,23 +43,31 @@ static const CGFloat kPiPMaxHeightPercent = 40.0;
 
 // MARK: - Auto-hide controls
 
-- (void)setAutoHideControls:(BOOL)autoHideControls {
-    _autoHideControls = autoHideControls;
-    if (autoHideControls) {
+/// redirect / expand keep the controls on screen for the PiP's whole lifetime;
+/// controls mode hides them until the user taps.
+- (BOOL)controlsPersistent {
+    return (self.config.onTap == CTPiPOnTapActionRedirect ||
+            self.config.onTap == CTPiPOnTapActionExpand);
+}
+
+- (void)applyInitialControlVisibility {
+    [self cancelAutoHideTimer];
+    if ([self controlsPersistent]) {
+        // redirect / expand: control buttons stay visible for the life of the PiP.
+        self.controlsVisible = YES;
+        [self.controlsView setAuxiliaryControlsVisible:YES animated:NO];
+    } else {
+        // controls: auxiliary controls hidden on launch, revealed on tap. The close
+        // button stays visible regardless (handled inside CTPiPControlsView).
         self.controlsVisible = NO;
-        self.controlsView.alpha = 0;
-        self.controlsView.userInteractionEnabled = NO;
+        [self.controlsView setAuxiliaryControlsVisible:NO animated:NO];
     }
 }
 
 - (void)toggleControlsAnimated {
     self.controlsVisible = !self.controlsVisible;
     BOOL show = self.controlsVisible;
-    [UIView animateWithDuration:0.25 animations:^{
-        self.controlsView.alpha = show ? 1.0 : 0.0;
-    } completion:^(BOOL finished) {
-        self.controlsView.userInteractionEnabled = show;
-    }];
+    [self.controlsView setAuxiliaryControlsVisible:show animated:YES];
 
     [self cancelAutoHideTimer];
     if (show) {
@@ -69,8 +77,7 @@ static const CGFloat kPiPMaxHeightPercent = 40.0;
 
 - (void)showControlsAndScheduleAutoHide {
     self.controlsVisible = YES;
-    self.controlsView.alpha = 1.0;
-    self.controlsView.userInteractionEnabled = YES;
+    [self.controlsView setAuxiliaryControlsVisible:YES animated:NO];
     [self cancelAutoHideTimer];
     [self scheduleAutoHideTimer];
 }
@@ -445,13 +452,12 @@ static UIEdgeInsets CTPiPInsetsWithSidesSwapped(UIEdgeInsets insets) {
     [self.mediaView setContentFitMode:YES];
     [self.controlsView updateLayout:NO];
 
-    if (self.isVideoType) {
-        // Video collapsed: reset to hidden state
-        self.controlsVisible = NO;
-        self.controlsView.alpha = 0;
-        self.controlsView.userInteractionEnabled = NO;
+    if ([self controlsPersistent]) {
+        // redirect / expand: controls remain visible after collapsing.
+        self.controlsVisible = YES;
+        [self.controlsView setAuxiliaryControlsVisible:YES animated:NO];
     } else {
-        // Image/GIF: show controls and restart the 3-sec auto-hide timer
+        // controls mode: show controls then restart the 3-sec auto-hide timer.
         [self showControlsAndScheduleAutoHide];
     }
 
@@ -709,12 +715,34 @@ static UIEdgeInsets CTPiPInsetsWithSidesSwapped(UIEdgeInsets insets) {
 
 // MARK: - CTPiPCTAOverlayViewDelegate
 
+/// A tap on the media surface (not on a control button). Behaviour depends on the
+/// configured onTap mode. A drag never reaches here — the pan recognizer handles
+/// movement and the tap recognizer fails once the touch moves.
 - (void)pipCTAOverlayDidTap {
-    if (self.autoHideControls) {
-        [self toggleControlsAnimated];
-    } else {
-        [self.delegate pipContainerDidTapCTA];
+    switch (self.config.onTap) {
+        case CTPiPOnTapActionRedirect:
+            // Fire the configured click action — tracked as the same CTA as the link icon.
+            [self.delegate pipContainerDidTapCTA];
+            break;
+        case CTPiPOnTapActionExpand:
+            [self toggleExpandFromSurface];
+            break;
+        case CTPiPOnTapActionControls:
+        default:
+            [self toggleControlsAnimated];
+            break;
     }
+}
+
+/// Expand (or collapse) the PiP in response to a surface tap in `expand` mode.
+- (void)toggleExpandFromSurface {
+    BOOL newExpanded = !self.isExpanded;
+    if (newExpanded) {
+        [self expandInBounds:self.parentBounds];
+    } else {
+        [self collapseToFrame:self.collapsedFrame];
+    }
+    [self.delegate pipContainerDidToggleExpand:newExpanded];
 }
 
 @end

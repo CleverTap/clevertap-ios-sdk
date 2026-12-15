@@ -284,6 +284,35 @@ static NSString * const kPiPImageClose   = @"ct_pip_close.png";
     self.closeButton.hidden = !visible;
 }
 
+- (void)setAuxiliaryControlsVisible:(BOOL)visible animated:(BOOL)animated {
+    // Every control except close. Mute/play-pause may already be permanently hidden
+    // by a video→image fallback (switchToImageLayout); don't resurrect those — only
+    // toggle interaction, and drive visibility through alpha so layout stays stable.
+    NSMutableArray<UIButton *> *aux = [NSMutableArray array];
+    if (self.expandCollapseButton) [aux addObject:self.expandCollapseButton];
+    if (self.muteButton)           [aux addObject:self.muteButton];
+    if (self.playPauseButton)      [aux addObject:self.playPauseButton];
+    if (self.deeplinkButton)       [aux addObject:self.deeplinkButton];
+
+    CGFloat targetAlpha = visible ? 1.0 : 0.0;
+    void (^apply)(void) = ^{
+        for (UIButton *btn in aux) {
+            // A button hidden by the fallback stays hidden; alpha is irrelevant then.
+            if (!btn.hidden) { btn.alpha = targetAlpha; }
+        }
+    };
+    void (^finish)(void) = ^{
+        for (UIButton *btn in aux) { btn.userInteractionEnabled = visible; }
+    };
+
+    if (animated) {
+        [UIView animateWithDuration:0.25 animations:apply completion:^(BOOL f) { finish(); }];
+    } else {
+        apply();
+        finish();
+    }
+}
+
 - (void)switchToImageLayout {
     self.isVideoType = NO;
     self.muteButton.hidden = YES;
