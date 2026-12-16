@@ -77,7 +77,7 @@
                                 <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" adjustsImageWhenHighlighted="NO" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="qlH-Qr-ZT7">
                                     <rect key="frame" x="0.0" y="0.0" width="408" height="48"/>
                                     <constraints>
-                                        <constraint firstAttribute="height" constant="48" id="7RQ-wZ-u8T"/>
+                                        <constraint firstAttribute="height" relation="greaterThanOrEqual" constant="48" id="7RQ-wZ-u8T"/>
                                     </constraints>
                                     <fontDescription key="fontDescription" type="system" pointSize="24"/>
                                     <state key="normal" title="Button"/>

@@ -65,7 +65,7 @@
                                 <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" buttonType="system" adjustsImageWhenHighlighted="NO" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="ag4-BW-Zdp">
                                     <rect key="frame" x="0.0" y="0.0" width="345" height="48"/>
                                     <constraints>
-                                        <constraint firstAttribute="height" constant="48" id="Sd5-12-C2E"/>
+                                        <constraint firstAttribute="height" relation="greaterThanOrEqual" constant="48" id="Sd5-12-C2E"/>
                                     </constraints>
                                     <fontDescription key="fontDescription" type="system" pointSize="22"/>
                                     <state key="normal" title="Button"/>

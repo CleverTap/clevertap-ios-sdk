@@ -21,6 +21,15 @@ NS_ASSUME_NONNULL_BEGIN
 + (UIColor *)ct_colorWithHexString:(NSString *)string;
 + (UIColor *)ct_colorWithHexString:(NSString *)string withAlpha:(CGFloat)alpha;
 
+/// Scales `font` with the system text size, using the metrics of `textStyle`, and stops
+/// at CLTAP_MAX_TEXT_SCALE times its size. Pass the font at its default (unscaled) size.
++ (UIFont *)ct_scaledFont:(UIFont *)font forTextStyle:(UIFontTextStyle)textStyle;
++ (UIFont *)ct_scaledFont:(UIFont *)font forTextStyle:(UIFontTextStyle)textStyle compatibleWithTraitCollection:(UITraitCollection * _Nullable)traitCollection;
+
+/// Gives `label` a capped scaled font that also follows later text size changes.
+/// `label.font` must still be at its default size, so call this once per label.
++ (void)ct_applyScaledFontToLabel:(UILabel * _Nullable)label forTextStyle:(UIFontTextStyle)textStyle;
+
 + (BOOL)runningInsideAppExtension;
 + (void)openURL:(NSURL *)ctaURL forModule:(NSString *)ctModule;
 

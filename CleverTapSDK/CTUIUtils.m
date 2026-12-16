@@ -119,6 +119,27 @@
     return color;
 }
 
++ (UIFont *)ct_scaledFont:(UIFont *)font forTextStyle:(UIFontTextStyle)textStyle {
+    return [self ct_scaledFont:font forTextStyle:textStyle compatibleWithTraitCollection:nil];
+}
+
++ (UIFont *)ct_scaledFont:(UIFont *)font forTextStyle:(UIFontTextStyle)textStyle compatibleWithTraitCollection:(UITraitCollection *)traitCollection {
+    UIFontMetrics *metrics = [UIFontMetrics metricsForTextStyle:textStyle];
+    CGFloat maximumPointSize = font.pointSize * CLTAP_MAX_TEXT_SCALE;
+    if (!traitCollection) {
+        return [metrics scaledFontForFont:font maximumPointSize:maximumPointSize];
+    }
+    return [metrics scaledFontForFont:font maximumPointSize:maximumPointSize compatibleWithTraitCollection:traitCollection];
+}
+
++ (void)ct_applyScaledFontToLabel:(UILabel *)label forTextStyle:(UIFontTextStyle)textStyle {
+    if (!label.font) {
+        return;
+    }
+    label.font = [self ct_scaledFont:label.font forTextStyle:textStyle];
+    label.adjustsFontForContentSizeCategory = YES;
+}
+
 + (BOOL)runningInsideAppExtension {
     return [[self class] getSharedApplication] == nil;
 }

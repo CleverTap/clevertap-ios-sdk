@@ -14,6 +14,10 @@
 #import "CTPiPContainerView.h"
 #import "CTPiPWindowController.h"
 #import "CTInAppHTMLViewController.h"
+#import "CTInAppUtils.h"
+#import "CTCoverViewController.h"
+#import "CTInterstitialViewController.h"
+#import "CTHalfInterstitialViewController.h"
 
 // Implemented in CTPiPPayloadModel.m, not declared in its header.
 @interface CTPiPConfigModel (PiPTests)
@@ -40,6 +44,10 @@
 + (CGFloat)closeButtonX:(CGFloat)x width:(CGFloat)width containerWidth:(CGFloat)containerWidth leadingInset:(CGFloat)leadingInset trailingInset:(CGFloat)trailingInset;
 + (CGFloat)fixedWidth:(CGFloat)width cappedToAvailableWidth:(CGFloat)availableWidth;
 + (BOOL)topSafeAreaIsMostlyOutsideStatusBar:(CGFloat)topInset statusBarHeight:(CGFloat)statusBarHeight;
+@end
+
+@interface CTInAppDisplayViewController (TextScalingTests)
+- (UIButton *)setupViewForButton:(UIButton *)buttonView withData:(CTNotificationButton *)button withIndex:(NSInteger)index;
 @end
 
 @interface CTInAppHTMLViewController (TransitionTests)
@@ -119,6 +127,39 @@
     self.viewController = nil;
 
     [super tearDown];
+}
+
+#pragma mark Button text scaling Tests
+
+- (void)testSetupViewForButtonShrinksToAFloorThenTruncates {
+    CTNotificationButton *data = [[CTNotificationButton alloc] initWithJSON:@{ @"text": @"A very long button title that will not fit" }];
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.titleLabel.font = [UIFont systemFontOfSize:22];
+
+    [self.viewController setupViewForButton:button withData:data withIndex:0];
+
+    XCTAssertTrue(button.titleLabel.adjustsFontSizeToFitWidth);
+    XCTAssertEqualWithAccuracy(button.titleLabel.minimumScaleFactor, 0.75, 0.001);
+    XCTAssertEqual(button.titleLabel.lineBreakMode, NSLineBreakByTruncatingTail);
+    XCTAssertTrue(button.titleLabel.adjustsFontForContentSizeCategory);
+    XCTAssertLessThanOrEqual(button.titleLabel.font.pointSize, 44.01);
+}
+
+- (void)testTitlesAllowTwoLinesInEveryLayout {
+    // At large text sizes a title needs a second line before it ends with "...".
+    // Header and Footer keep 1 line because their height is fixed.
+    NSArray<Class> *classes = @[ [CTCoverViewController class], [CTInterstitialViewController class], [CTHalfInterstitialViewController class] ];
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:@{ @"ti": @1, @"type": @"interstitial" }];
+    for (Class cls in classes) {
+        for (NSString *layout in @[ @"iphoneport", @"iphoneland", @"ipad", @"ipadland" ]) {
+            NSString *nibName = [NSString stringWithFormat:@"%@~%@", NSStringFromClass(cls), layout];
+            CTInAppDisplayViewController *owner = [[cls alloc] initWithNotification:notification];
+            [[CTInAppUtils bundle] loadNibNamed:nibName owner:owner options:nil];
+            UILabel *title = [owner valueForKey:@"titleLabel"];
+            XCTAssertNotNil(title, @"%@", nibName);
+            XCTAssertEqual(title.numberOfLines, 2, @"%@", nibName);
+        }
+    }
 }
 
 #pragma mark triggerInAppAction Tests
