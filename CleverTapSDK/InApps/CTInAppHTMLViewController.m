@@ -28,6 +28,14 @@ typedef enum {
 // rounding difference of that size would move its whole content down by the
 // full inset on one device and not on another.
 #define kCTSafeAreaIntrusionTolerance 4.0f
+// A rotation changes the safe-area inset before WebKit has relaid the document
+// out at the new size, so the page-side routine asks again on this cadence
+// until the document reports the web view's size. It gives up after this many
+// tries rather than keep scheduling work for a document that will never match
+// it - a quirks mode page, say, whose documentElement reports its own content
+// height rather than the viewport.
+#define kCTSafeAreaSettleRetryDelayMs 32
+#define kCTSafeAreaSettleMaxRetries 32
 
 // id of the layer the in-app builder puts a creative's text, images and buttons
 // in. It is a sibling of #backgroundImage and #backgroundColor inside #content,
@@ -262,8 +270,16 @@ typedef enum {
 // its own branch in configureWebViewConstraints, which pins it to the safe area
 // on the sides and to the status bar or the screen edge at top and bottom; it
 // must not be given the full-bleed treatment below.
+// A URL in-app is excluded as well. Its document is fetched from the network,
+// so the navigation delegate is cleared in loadWebView and the page-side
+// routine never gets installed in the document that ends up on screen; a remote
+// page has no elements container for it to move either. Pinning that web view
+// to the screen edges would drop the safe area without putting anything in its
+// place, so it keeps the safe-area constraints it has always had.
 - (BOOL)isFullBleedAdvancedBuilder {
-    return [self isInAppAdvancedBuilder] && ![self isHeaderOrFooterInApp];
+    return [self isInAppAdvancedBuilder]
+        && ![self isHeaderOrFooterInApp]
+        && self.notification.url == nil;
 }
 
 - (void)pushSafeAreaInsetsToWebView {
@@ -294,6 +310,13 @@ typedef enum {
                     "s.setProperty('--ct-inapp-fullscreen','%d');"
                     "s.setProperty('--ct-view-w','%.0f');"
                     "s.setProperty('--ct-view-h','%.0f');"
+                    // Every push is a fresh chance to settle: drop a chain
+                    // still waiting on the previous size and give the routine
+                    // its full budget again.
+                    "window.__ctSafeAreaTries=0;"
+                    "if(window.__ctSafeAreaTimer){"
+                    "clearTimeout(window.__ctSafeAreaTimer);"
+                    "window.__ctSafeAreaTimer=0;}"
                     // The content layer is moved by a stylesheet rule rather
                     // than by setting its style here: the creative's own script
                     // writes width/height straight onto the element whenever the
@@ -326,30 +349,41 @@ typedef enum {
                     "var v=getComputedStyle(document.documentElement);"
                     "var g=function(n){return parseFloat(v.getPropertyValue(n))||0;};"
                     "var t=g('--ct-safe-area-inset-top');"
+                    "var de=document.documentElement;"
+                    "var ec=document.getElementById('%@');"
+                    // Only a full-screen builder creative under a real top
+                    // inset is ever moved. Everything else - a card, a creative
+                    // with no elements container, and landscape, where the top
+                    // inset is zero on every phone the SDK supports - is left
+                    // exactly as the creative drew it. This is decided before
+                    // the settle guard below, so a document that can never need
+                    // the treatment never schedules any work at all.
+                    "if(!(t>0&&ec&&g('--ct-inapp-fullscreen')===1)){"
+                    "de.removeAttribute('data-ct-safe-area');return;}"
                     // A rotation changes the inset before WebKit has relaid the
                     // document out at the new width, so a run here can see the
                     // new inset against the old layout. Decide only once the
                     // document reports the size the web view actually has, and
-                    // ask again shortly if it does not yet.
-                    "var de=document.documentElement;"
-                    "var ec=document.getElementById('%@');"
+                    // ask again shortly if it does not yet. One timer, replaced
+                    // each time, and a capped number of tries: a document whose
+                    // size will never match the view then costs a short burst
+                    // rather than a chain that forks on every callback.
                     "var vw=g('--ct-view-w'),vh=g('--ct-view-h');"
                     "if(vw>0&&vh>0&&(Math.abs(de.clientWidth-vw)>1||"
                     "Math.abs(de.clientHeight-vh)>1)){"
-                    "if(!window.__ctSafeAreaRetry){window.__ctSafeAreaRetry=1;"
-                    "var again=function(){window.__ctSafeAreaRetry=0;"
-                    "window.__ctApplySafeArea();};"
-                    "requestAnimationFrame(again);setTimeout(again,250);}"
-                    "window.__ctSafeAreaBusy=0;return;}"
+                    "var n=window.__ctSafeAreaTries||0;"
+                    "if(n<%d){window.__ctSafeAreaTries=n+1;"
+                    "if(window.__ctSafeAreaTimer)"
+                    "clearTimeout(window.__ctSafeAreaTimer);"
+                    "window.__ctSafeAreaTimer=setTimeout(function(){"
+                    "window.__ctSafeAreaTimer=0;window.__ctApplySafeArea();}"
+                    ",%d);}"
+                    "return;}"
+                    "window.__ctSafeAreaTries=0;"
                     // The layer is moved only when something it holds would
                     // otherwise sit under the status bar. A creative whose
                     // elements already clear the inset is left exactly where it
-                    // was drawn, and so is a card centred well inside the
-                    // screen. With no top inset - landscape on every phone the
-                    // SDK supports - the whole block is skipped and the page is
-                    // never touched.
-                    "var want=false;"
-                    "if(t>0&&ec&&g('--ct-inapp-fullscreen')===1){"
+                    // was drawn.
                     "de.removeAttribute('data-ct-safe-area');"
                     "void ec.offsetHeight;"
                     "var mt=1e9;"
@@ -357,9 +391,7 @@ typedef enum {
                     "var k=ec.children[i],kr=k.getBoundingClientRect();"
                     "if(kr.width<1||kr.height<1)continue;"
                     "if(kr.top<mt)mt=kr.top;}"
-                    "want=(mt<t-%.0f);}"
-                    "if(want){de.setAttribute('data-ct-safe-area','');}"
-                    "else{de.removeAttribute('data-ct-safe-area');}"
+                    "if(mt<t-%.0f){de.setAttribute('data-ct-safe-area','');}"
                     "}catch(e){}finally{window.__ctSafeAreaBusy=0;}};"
                     "window.addEventListener('resize',window.__ctApplySafeArea);"
                     "}"
@@ -380,6 +412,8 @@ typedef enum {
                     webView.bounds.size.width, webView.bounds.size.height,
                     kCTCreativeElementsContainerId,
                     kCTCreativeElementsContainerId,
+                    kCTSafeAreaSettleMaxRetries,
+                    kCTSafeAreaSettleRetryDelayMs,
                     kCTSafeAreaIntrusionTolerance,
                     kCTCreativeElementsContainerId];
     [webView evaluateJavaScript:js completionHandler:nil];
