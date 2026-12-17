@@ -405,10 +405,8 @@ final class CTLiveActivityManager: NSObject {
     /// field ("Started" / "Updated" / "Ended" / "Dismissed").
     private func recordLifecycleEvent(state: String, wzrk: [String: Any]) {
         guard wzrkTargetsThisInstance(wzrk, "'Live Activity' (\(state))") else { return }
-        var props = wzrk
-        props["state"] = state
         // Sent through the Notification Viewed pipeline, not the public recordEvent: API.
-        dataQueue?.recordLiveActivityEventNamed(kCTLAEventName, data: props)
+        dataQueue?.recordLiveActivityEventNamed(kCTLAEventName, data: Self.lifecycleEventData(state: state, wzrk: wzrk))
         CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: recorded 'Live Activity' (\(state)) for id '\(wzrk["wzrk_activityId"] ?? "?")'")
     }
 
@@ -426,17 +424,9 @@ final class CTLiveActivityManager: NSObject {
         guard wzrkTargetsThisInstance(wzrk, "activity token register") else { return }
         let tokenHex = Self.hex(from: tokenData)
         updateActivityToken(activityID: liveActivityId, tokenHex: tokenHex)
-        var payload: [AnyHashable: Any] = [
-            "id": tokenHex,
-            "type": "la",
-            "action": "register",
-            "liveActivityId": liveActivityId
-        ]
-        // `activityId`/`activityType` = the client-supplied wzrk_activityId / wzrk_activityType
-        // (from the start payload), added alongside the ActivityKit `liveActivityId`.
-        if let activityId = wzrk["wzrk_activityId"] { payload["activityId"] = activityId }
-        if let activityType = wzrk["wzrk_activityType"] { payload["activityType"] = activityType }
-        dataQueue?.enqueueLiveActivityData(payload)
+        dataQueue?.enqueueLiveActivityData(Self.activityTokenRegisterPayload(tokenHex: tokenHex,
+                                                                             liveActivityId: liveActivityId,
+                                                                             wzrk: wzrk))
         // The "Started" state also fires on token receipt.
         reportActivityStartedIfNeeded(activityID: liveActivityId, wzrk: wzrk)
         CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: sent activity token for liveActivityId '\(liveActivityId)'")
@@ -444,14 +434,8 @@ final class CTLiveActivityManager: NSObject {
 
     private func sendActivityDeactivate(liveActivityId: String, wzrk: [String: Any]) {
         guard wzrkTargetsThisInstance(wzrk, "activity token unregister") else { return }
-        var payload: [AnyHashable: Any] = [
-            "type": "la",
-            "action": "unregister",
-            "liveActivityId": liveActivityId
-        ]
-        if let activityId = wzrk["wzrk_activityId"] { payload["activityId"] = activityId }
-        if let activityType = wzrk["wzrk_activityType"] { payload["activityType"] = activityType }
-        dataQueue?.enqueueLiveActivityData(payload)
+        dataQueue?.enqueueLiveActivityData(Self.activityTokenUnregisterPayload(liveActivityId: liveActivityId,
+                                                                               wzrk: wzrk))
         CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: sent token-deactivation for liveActivityId '\(liveActivityId)'")
     }
 
@@ -463,11 +447,62 @@ final class CTLiveActivityManager: NSObject {
     }
 
     private func sendPushToStartTokenHex(_ tokenHex: String, activityType: String) {
-        dataQueue?.enqueueLiveActivityData([
+        dataQueue?.enqueueLiveActivityData(Self.pushToStartRegisterPayload(tokenHex: tokenHex))
+    }
+
+    // MARK: - Payload builders
+    //
+    // Pure functions that build what is sent to the backend, kept apart from ActivityKit so unit
+    // tests can check every shape (CTLiveActivityPayloadTests).
+
+    /// Push-to-start token register message (`type` "pts"). One per activity type per device.
+    static func pushToStartRegisterPayload(tokenHex: String) -> [AnyHashable: Any] {
+        return [
             "id": tokenHex,
             "type": "pts",
             "action": "register"
-        ])
+        ]
+    }
+
+    /// Per-activity update token register message (`type` "la").
+    static func activityTokenRegisterPayload(tokenHex: String,
+                                             liveActivityId: String,
+                                             wzrk: [String: Any]) -> [AnyHashable: Any] {
+        var payload: [AnyHashable: Any] = [
+            "id": tokenHex,
+            "type": "la",
+            "action": "register",
+            "liveActivityId": liveActivityId
+        ]
+        addActivityIds(from: wzrk, to: &payload)
+        return payload
+    }
+
+    /// Per-activity token unregister message, sent on end, dismiss and user switch. Carries no
+    /// token, only which activity to forget.
+    static func activityTokenUnregisterPayload(liveActivityId: String,
+                                               wzrk: [String: Any]) -> [AnyHashable: Any] {
+        var payload: [AnyHashable: Any] = [
+            "type": "la",
+            "action": "unregister",
+            "liveActivityId": liveActivityId
+        ]
+        addActivityIds(from: wzrk, to: &payload)
+        return payload
+    }
+
+    /// `evtData` of the single "Live Activity" lifecycle event: the wzrk plus a `state` field.
+    static func lifecycleEventData(state: String, wzrk: [String: Any]) -> [String: Any] {
+        var props = wzrk
+        props["state"] = state
+        return props
+    }
+
+    /// `activityId` / `activityType` are the client-supplied wzrk_activityId / wzrk_activityType
+    /// (from the start payload), added alongside the ActivityKit `liveActivityId`.
+    private static func addActivityIds(from wzrk: [String: Any], to payload: inout [AnyHashable: Any]) {
+        if let activityId = wzrk["wzrk_activityId"] { payload["activityId"] = activityId }
+        if let activityType = wzrk["wzrk_activityType"] { payload["activityType"] = activityType }
     }
 
     // MARK: - Private: helpers
@@ -496,7 +531,7 @@ final class CTLiveActivityManager: NSObject {
     /// they can declare the field with its natural `wzrk_` name (mapping the JSON `W$…` via a plain
     /// `CodingKeys` raw value) and let synthesis do the rest. An existing `wzrk_` key is not
     /// overwritten.
-    private static func normalizeWzrkKeys(_ dict: [String: Any]) -> [String: Any] {
+    static func normalizeWzrkKeys(_ dict: [String: Any]) -> [String: Any] {
         var out = dict.filter { !$0.key.hasPrefix("W$") }
         for (key, value) in dict where key.hasPrefix("W$") {
             let renamed = "wzrk_" + key.dropFirst(2)   // "W$rnv" -> "wzrk_rnv"
