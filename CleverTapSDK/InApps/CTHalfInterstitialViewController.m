@@ -163,6 +163,9 @@
         self.bodyLabel.text = self.notification.message;
         [CTUIUtils ct_applyScaledFontToLabel:self.bodyLabel forTextStyle:UIFontTextStyleBody];
     }
+    // At large text sizes a long title must not squeeze the message out of view.
+    [self keepFirstLineVisibleInLabel:self.titleLabel];
+    [self keepFirstLineVisibleInLabel:self.bodyLabel];
     
     self.firstButton.hidden = YES;
     self.secondButton.hidden = YES;

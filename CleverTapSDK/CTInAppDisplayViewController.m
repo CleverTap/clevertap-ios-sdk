@@ -33,6 +33,8 @@
 @property (nonatomic, assign) CGSize transitionSize;
 // Scene picked before self.window exists. Kept so the window is created in the same one.
 @property (nonatomic, weak) UIWindowScene *selectedScene;
+// Minimum height constraints added by keepFirstLineVisibleInLabel:.
+@property (nonatomic, strong) NSMutableArray<NSLayoutConstraint *> *firstLineConstraints;
 
 @end
 
@@ -48,6 +50,43 @@
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
     [self pinContentToHorizontalSafeArea];
+    [self updateFirstLineConstraints];
+}
+
+- (void)keepFirstLineVisibleInLabel:(UILabel *)label {
+    if (!label) {
+        return;
+    }
+    if (!self.firstLineConstraints) {
+        self.firstLineConstraints = [NSMutableArray array];
+    }
+    NSLayoutConstraint *minimum = [label.heightAnchor constraintGreaterThanOrEqualToConstant:0];
+    // Above the labels' compression resistance, so a long title can't squeeze the message
+    // below one line. Not required, so a screen too small for everything still lays out.
+    minimum.priority = UILayoutPriorityRequired - 1;
+    minimum.active = YES;
+    [self.firstLineConstraints addObject:minimum];
+    [self updateFirstLineConstraints];
+}
+
+- (void)updateFirstLineConstraints {
+    if (self.firstLineConstraints.count == 0) {
+        return;
+    }
+    NSMutableArray<NSLayoutConstraint *> *stale = [NSMutableArray array];
+    for (NSLayoutConstraint *minimum in self.firstLineConstraints) {
+        UILabel *label = minimum.firstItem;
+        // A rotation loads the xib again, so labels from the old layout are gone.
+        if (![label isDescendantOfView:self.view]) {
+            [stale addObject:minimum];
+            continue;
+        }
+        CGFloat height = (!label.hidden && label.text.length > 0) ? ceil(label.font.lineHeight) : 0;
+        if (minimum.constant != height) {
+            minimum.constant = height;
+        }
+    }
+    [self.firstLineConstraints removeObjectsInArray:stale];
 }
 
 // A notched iPhone in landscape has the same inset on both sides, and in-apps have always

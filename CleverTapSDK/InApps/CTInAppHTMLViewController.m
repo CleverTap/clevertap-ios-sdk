@@ -92,6 +92,8 @@ typedef enum {
     WKUserContentController *wkController = [[WKUserContentController alloc] init];
     [wkController addUserScript:wkScript];
     [wkController addUserScript:_jsInterface.versionScript];
+    // HTML ignores the system text size, so the page gets the capped scale to apply itself.
+    [wkController addUserScript:_jsInterface.textScaleScript];
     [wkController addScriptMessageHandler:_jsInterface name:@"clevertap"];
     WKWebViewConfiguration *wkConfig = [[WKWebViewConfiguration alloc] init];
     wkConfig.userContentController = wkController;
@@ -122,6 +124,21 @@ typedef enum {
         _panGesture.delegate = self;
         [webView addGestureRecognizer:_panGesture];
     }
+}
+
+- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+    [super traitCollectionDidChange:previousTraitCollection];
+    UIContentSizeCategory previous = previousTraitCollection.preferredContentSizeCategory;
+    UIContentSizeCategory current = self.traitCollection.preferredContentSizeCategory;
+    if (!webView || !previous || [previous isEqualToString:UIContentSizeCategoryUnspecified] || [previous isEqualToString:current]) {
+        return;
+    }
+    // The text size changed while the in-app is on screen. A page that scales its text
+    // listens for this event and reads window.cleverTapTextScale again.
+    CGFloat scale = [CTUIUtils ct_textScaleCompatibleWithTraitCollection:self.traitCollection];
+    NSString *js = [NSString stringWithFormat:@"%@ window.dispatchEvent(new Event('cleverTapTextScaleChange'));",
+                    [CleverTapJSInterface textScaleJS:scale]];
+    [webView evaluateJavaScript:js completionHandler:nil];
 }
 
 - (BOOL)accessibilityPerformEscape {

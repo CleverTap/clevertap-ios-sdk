@@ -30,6 +30,10 @@ NS_ASSUME_NONNULL_BEGIN
 /// `label.font` must still be at its default size, so call this once per label.
 + (void)ct_applyScaledFontToLabel:(UILabel * _Nullable)label forTextStyle:(UIFontTextStyle)textStyle;
 
+/// How much the system text size scales body text: 1.0 at the default size, never more than
+/// CLTAP_MAX_TEXT_SCALE. Pass nil for the app's current text size.
++ (CGFloat)ct_textScaleCompatibleWithTraitCollection:(UITraitCollection * _Nullable)traitCollection;
+
 + (BOOL)runningInsideAppExtension;
 + (void)openURL:(NSURL *)ctaURL forModule:(NSString *)ctModule;
 

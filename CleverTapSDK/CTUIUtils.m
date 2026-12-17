@@ -140,6 +140,15 @@
     label.adjustsFontForContentSizeCategory = YES;
 }
 
++ (CGFloat)ct_textScaleCompatibleWithTraitCollection:(UITraitCollection *)traitCollection {
+    // Body text at the default text size (Large) is the 1.0 point.
+    UITraitCollection *defaultSize = [UITraitCollection traitCollectionWithPreferredContentSizeCategory:UIContentSizeCategoryLarge];
+    CGFloat defaultBodySize = [UIFont preferredFontForTextStyle:UIFontTextStyleBody compatibleWithTraitCollection:defaultSize].pointSize;
+    UIFont *base = [UIFont systemFontOfSize:defaultBodySize];
+    UIFont *scaled = [self ct_scaledFont:base forTextStyle:UIFontTextStyleBody compatibleWithTraitCollection:traitCollection];
+    return scaled.pointSize / base.pointSize;
+}
+
 + (BOOL)runningInsideAppExtension {
     return [[self class] getSharedApplication] == nil;
 }
