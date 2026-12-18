@@ -138,7 +138,7 @@ CTVariables *variables;
 #pragma mark Register Variables
 - (void)testRegisterVars {
     CTVar *var = [variables define:@"test" with:@"test" kind:CT_KIND_STRING];
-    XCTAssertEqual(variables.varCache.vars[var.name], var);
+    XCTAssertEqual([variables.varCache getVariable:var.name], var);
 }
 
 - (void)testRegisterVariableWithGroup {
@@ -151,7 +151,7 @@ CTVariables *variables;
     NSDictionary *expectedGroupValue = @{ @"var1": @"value1", @"var2": @"value2" };
     
     CTVarCache *varCache = variables.varCache;
-    XCTAssertEqual(2, varCache.vars.count);
+    XCTAssertEqual(2, varCache.varsCopy.count);
     XCTAssertEqualObjects(@"value1", [varCache getVariable:@"group.var1"].defaultValue);
     XCTAssertEqualObjects(@"value1", [varCache getVariable:@"group.var1"].value);
     XCTAssertEqualObjects(expectedGroupDefaultValue, [varCache getVariable:@"group"].defaultValue);
@@ -179,7 +179,7 @@ CTVariables *variables;
     };
     
     CTVarCache *varCache = variables.varCache;
-    XCTAssertEqual(3, varCache.vars.count);
+    XCTAssertEqual(3, varCache.varsCopy.count);
     XCTAssertEqualObjects(@1, [varCache getVariable:@"group1.var1"].value);
     XCTAssertEqualObjects(@NO, [varCache getVariable:@"group1.group2.var3"].value);
     
@@ -449,7 +449,7 @@ CTVariables *variables;
     [varCache originalSaveDiffs];
     
     [varCache loadDiffs];
-    CTVar *loadedVar = varCache.vars[varName];
+    CTVar *loadedVar = [varCache getVariable:varName];
     XCTAssertEqualObjects(loadedVar.value, overriddenValue);
     
     [self deleteSavedFile:[varCache dataArchiveFileName]];
@@ -465,7 +465,7 @@ CTVariables *variables;
 
 - (void)testRegisterFileVars {
     CTVar *var = [variables define:@"test" with:nil kind:CT_KIND_FILE];
-    XCTAssertEqual(variables.varCache.vars[var.name], var);
+    XCTAssertEqual([variables.varCache getVariable:var.name], var);
 }
 
 - (void)testGetFileVariable {

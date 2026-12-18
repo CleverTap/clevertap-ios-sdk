@@ -4,6 +4,15 @@
 
 static BOOL LPVAR_PRINTED_CALLBACK_WARNING = NO;
 
+// Falls back to the value itself if the copy throws, so CTVar init still registers the variable.
+static id CTVarSnapshotValue(id value) {
+    @try {
+        return [CTVarCache ownedCopyOfValue:value];
+    } @catch (NSException *e) {
+        return value;
+    }
+}
+
 @interface CTVar (PrivateProperties)
 @property (nonatomic, strong) CTVarCache *varCache;
 @property (nonatomic, strong) NSString *name;
@@ -24,7 +33,7 @@ static BOOL LPVAR_PRINTED_CALLBACK_WARNING = NO;
 
 @implementation CTVar
 
-- (instancetype)initWithName:(NSString *)name withDefaultValue:(NSNumber *)defaultValue
+- (instancetype)initWithName:(NSString *)name withDefaultValue:(NSObject *)defaultValue
                     withKind:(NSString *)kind varCache:(CTVarCache *)cache {
     self = [super init];
     if (self) {
@@ -33,6 +42,8 @@ static BOOL LPVAR_PRINTED_CALLBACK_WARNING = NO;
         self.varCache = cache;
         _nameComponents = [self.varCache getNameComponents:name];
         _defaultValue = defaultValue;
+        // Own copy, so varsPayload on another thread never reads the host's object.
+        _defaultValueSnapshot = CTVarSnapshotValue(defaultValue);
         _value = defaultValue;
         _kind = kind;
         [self cacheComputedValues];
