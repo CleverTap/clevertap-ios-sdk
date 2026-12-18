@@ -167,8 +167,6 @@ static const NSTimeInterval kCTInboxRefreshMinInterval = 300.0;
 #define CLTAP_INAPP_CLOSE_IV_WIDTH 40
 // Text that follows the system text size stops growing at this multiple of its default size (200%).
 #define CLTAP_MAX_TEXT_SCALE 2.0
-// In-app button titles shrink to fit their width down to this share of the scaled size, then end with "...".
-#define CLTAP_INAPP_BUTTON_MIN_FONT_SCALE 0.75
 #define CLTAP_NOTIFICATION_ID_TAG @"wzrk_id"
 #define CLTAP_WZRK_ACCT_ID @"wzrk_acct_id"
 #define CLTAP_NOTIFICATION_PIVOT @"wzrk_pivot"

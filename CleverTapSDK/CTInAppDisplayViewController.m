@@ -591,10 +591,8 @@ API_AVAILABLE(ios(13.0), tvos(13.0)) {
 
 - (UIButton*)setupViewForButton:(UIButton *)buttonView withData:(CTNotificationButton *)button withIndex:(NSInteger)index {
     [buttonView setTag: index];
-    // Long titles shrink to fit, but only down to a floor so large text sizes still read
-    // large. Past the floor the title ends with "...".
-    buttonView.titleLabel.adjustsFontSizeToFitWidth = YES;
-    buttonView.titleLabel.minimumScaleFactor = CLTAP_INAPP_BUTTON_MIN_FONT_SCALE;
+    // Titles keep their scaled size and end with "..." only when they don't fit.
+    buttonView.titleLabel.adjustsFontSizeToFitWidth = NO;
     buttonView.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
     [CTUIUtils ct_applyScaledFontToLabel:buttonView.titleLabel forTextStyle:UIFontTextStyleBody];
     buttonView.hidden = NO;

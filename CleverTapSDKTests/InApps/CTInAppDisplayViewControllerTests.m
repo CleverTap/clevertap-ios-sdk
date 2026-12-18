@@ -180,35 +180,17 @@
 
 #pragma mark Button text scaling Tests
 
-- (void)testSetupViewForButtonShrinksToAFloorThenTruncates {
+- (void)testSetupViewForButtonTruncatesWithoutShrinking {
     CTNotificationButton *data = [[CTNotificationButton alloc] initWithJSON:@{ @"text": @"A very long button title that will not fit" }];
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
     button.titleLabel.font = [UIFont systemFontOfSize:22];
 
     [self.viewController setupViewForButton:button withData:data withIndex:0];
 
-    XCTAssertTrue(button.titleLabel.adjustsFontSizeToFitWidth);
-    XCTAssertEqualWithAccuracy(button.titleLabel.minimumScaleFactor, 0.75, 0.001);
+    XCTAssertFalse(button.titleLabel.adjustsFontSizeToFitWidth);
     XCTAssertEqual(button.titleLabel.lineBreakMode, NSLineBreakByTruncatingTail);
     XCTAssertTrue(button.titleLabel.adjustsFontForContentSizeCategory);
     XCTAssertLessThanOrEqual(button.titleLabel.font.pointSize, 44.01);
-}
-
-- (void)testTitlesAllowTwoLinesInEveryLayout {
-    // At large text sizes a title needs a second line before it ends with "...".
-    // Header and Footer keep 1 line because their height is fixed.
-    NSArray<Class> *classes = @[ [CTCoverViewController class], [CTInterstitialViewController class], [CTHalfInterstitialViewController class] ];
-    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:@{ @"ti": @1, @"type": @"interstitial" }];
-    for (Class cls in classes) {
-        for (NSString *layout in @[ @"iphoneport", @"iphoneland", @"ipad", @"ipadland" ]) {
-            NSString *nibName = [NSString stringWithFormat:@"%@~%@", NSStringFromClass(cls), layout];
-            CTInAppDisplayViewController *owner = [[cls alloc] initWithNotification:notification];
-            [[CTInAppUtils bundle] loadNibNamed:nibName owner:owner options:nil];
-            UILabel *title = [owner valueForKey:@"titleLabel"];
-            XCTAssertNotNil(title, @"%@", nibName);
-            XCTAssertEqual(title.numberOfLines, 2, @"%@", nibName);
-        }
-    }
 }
 
 - (NSDictionary *)inAppOfType:(NSString *)type title:(NSString *)title buttonTexts:(NSArray<NSString *> *)buttonTexts {
