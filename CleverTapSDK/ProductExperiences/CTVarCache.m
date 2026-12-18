@@ -10,12 +10,16 @@
 #endif
 
 @interface CTVarCache()
+// Guarded by diffsLock: define writes them and getters read them on any thread.
 @property (strong, nonatomic) NSMutableDictionary<NSString *, id> *valuesFromClient;
 @property (strong, nonatomic) id merged;
 @property (strong, nonatomic) NSDictionary<NSString *, id> *diffs;
 @property (strong, nonatomic) NSObject *diffsLock;   // dedicated monitor for all diffs access
-// Guards each read and write of vars.
+// Guarded by varsLock only.
+@property (strong, nonatomic) NSMutableDictionary<NSString *, CTVar *> *vars;
 @property (strong, nonatomic) NSObject *varsLock;
+// Serializes define with applyVariableDiffs:, so a new var never misses an update.
+@property (strong, nonatomic) NSObject *updateLock;
 
 @property (strong, nonatomic) CacheUpdateBlock updateBlock;
 @property (nonatomic, strong) CleverTapInstanceConfig *config;
@@ -27,6 +31,21 @@
 @end
 
 @implementation CTVarCache
+
++ (id)ownedCopyOfValue:(id)value {
+    if ([value isKindOfClass:[NSDictionary class]]) {
+        NSDictionary *source = value;
+        NSMutableDictionary *copy = [NSMutableDictionary dictionaryWithCapacity:source.count];
+        [source enumerateKeysAndObjectsUsingBlock:^(id key, id obj, BOOL *stop) {
+            copy[key] = [self ownedCopyOfValue:obj];
+        }];
+        return copy;
+    }
+    if ([value isKindOfClass:[NSString class]]) {
+        return [value copy];
+    }
+    return value;
+}
 
 - (instancetype)initWithConfig:(CleverTapInstanceConfig *)config 
                     deviceInfo:(CTDeviceInfo*)deviceInfo
@@ -45,6 +64,7 @@
 - (void)initialize {
     self.diffsLock = [NSObject new];
     self.varsLock = [NSObject new];
+    self.updateLock = [NSObject new];
     self.vars = [NSMutableDictionary dictionary];
     self.diffs = @{};
     self.valuesFromClient = [NSMutableDictionary dictionary];
@@ -111,6 +131,7 @@
 
 // Merge default variable value with VarCache.merged value
 // This is neccessary if variable was registered after VarCache.applyVariableDiffs
+// Call with diffsLock held.
 - (void)mergeVariable:(CTVar * _Nonnull)var {
     if (!self.merged || ![self.merged isKindOfClass:[NSMutableDictionary class]]) {
         return;
@@ -128,17 +149,6 @@
             return;
         }
         [self.merged setObject:newValue forKey:firstComponent];
-        
-        NSMutableString *name = [[NSMutableString alloc] initWithString:firstComponent];
-        for (int i = 1; i < var.nameComponents.count; i++)
-        {
-            CTVar *existingVar = [self getVariable:name];
-            if (existingVar) {
-                [existingVar update];
-                break;
-            }
-            [name appendFormat:@".%@", var.nameComponents[i]];
-        }
     }
 }
 
@@ -146,13 +156,42 @@
     @synchronized (self.varsLock) {
         [self.vars setObject:var forKey:var.name];
     }
-    
-    [self updateValues:var.name
-        nameComponents:var.nameComponents
-                 value:var.defaultValue
-                values:self.valuesFromClient];
-    
-    [self mergeVariable:var];
+
+    // Copy the snapshot, not the host's object. A copy again, because define changes
+    // valuesFromClient in place and varsPayload reads the snapshot without a lock.
+    id defaultValue = var.defaultValueSnapshot;
+    @try {
+        defaultValue = [CTVarCache ownedCopyOfValue:defaultValue];
+    } @catch (NSException *e) {
+        CleverTapLogDebug(self.config.logLevel, @"%@: Could not copy the default value of variable: %@", self, var.name);
+    }
+
+    @synchronized (self.diffsLock) {
+        [self updateValues:var.name
+            nameComponents:var.nameComponents
+                     value:defaultValue
+                    values:self.valuesFromClient];
+
+        [self mergeVariable:var];
+    }
+
+    // Getters return copies, so refresh parent vars to show the new sub-variable.
+    // Done outside diffsLock, because update can run host callbacks.
+    NSMutableString *name = [[NSMutableString alloc] initWithString:var.nameComponents.firstObject];
+    for (int i = 1; i < var.nameComponents.count; i++) {
+        [[self getVariable:name] update];
+        [name appendFormat:@".%@", var.nameComponents[i]];
+    }
+}
+
+- (CTVar *)variableNamed:(NSString *)name orAdd:(CTVar * _Nullable (^)(void))create {
+    @synchronized (self.updateLock) {
+        CTVar *existing = [self getVariable:name];
+        if (existing) {
+            return existing;
+        }
+        return create();
+    }
 }
 
 - (CTVar *)getVariable:(NSString *)name {
@@ -189,8 +228,12 @@
     return mergedPtr;
 }
 
+// Returns a copy. define can change these dictionaries in place on another thread.
 - (id)getMergedValueFromComponentArray:(NSArray *)components {
-    return [self getValueFromComponentArray:components fromDict:self.merged ? self.merged : self.valuesFromClient];
+    @synchronized (self.diffsLock) {
+        id value = [self getValueFromComponentArray:components fromDict:self.merged ? self.merged : self.valuesFromClient];
+        return [CTVarCache ownedCopyOfValue:value];
+    }
 }
 
 - (void)loadDiffs {
@@ -327,7 +370,7 @@
 
 - (void)applyVariableDiffs:(NSDictionary *)diffs_ {
     CleverTapLogDebug(self.config.logLevel, @"%@: Applying Variables: %@", self, diffs_);
-    @synchronized (self.vars) {
+    @synchronized (self.updateLock) {
         // Prevent overriding variables if API returns null
         // If no variables are defined, API returns {}
         if (diffs_ != nil && ![diffs_ isEqual:[NSNull null]]) {
@@ -339,8 +382,7 @@
             }
             
             // Update variables with new values.
-            // Iterate a snapshot because a dictionary variable may add a new sub-variable,
-            // modifying the variable dictionary.
+            // Iterate a snapshot. A value changed callback can call defineVar: and add to vars.
             NSMutableArray *updatedFileVariables = [NSMutableArray array];
             NSDictionary<NSString *, CTVar *> *vars = [self varsCopy];
             for (NSString *name in vars) {

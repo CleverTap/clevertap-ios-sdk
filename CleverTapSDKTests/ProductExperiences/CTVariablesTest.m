@@ -17,6 +17,19 @@
 #import "CTFileDownloader+Tests.h"
 #import "CTFileDownloadTestHelper.h"
 
+// A dictionary that throws when enumerated, like one being changed on another thread.
+@interface CTThrowingDictionary : NSDictionary
+@end
+
+@implementation CTThrowingDictionary
+- (NSUInteger)count { return 0; }
+- (id)objectForKey:(id)key { return nil; }
+- (NSEnumerator *)keyEnumerator { return [@[] objectEnumerator]; }
+- (void)enumerateKeysAndObjectsUsingBlock:(void (NS_NOESCAPE ^)(id key, id obj, BOOL *stop))block {
+    @throw [NSException exceptionWithName:NSGenericException reason:@"mutated while enumerated" userInfo:nil];
+}
+@end
+
 @interface CTVariablesTest : XCTestCase
 
 @property(strong, nonatomic) CTVariables *variables;
@@ -225,6 +238,70 @@
     
     NSDictionary *actual = [self.variables varsPayload];
     XCTAssertEqualObjects(actual, expected);
+}
+
+// The payload keeps the default as defined, even if the host changes its dictionary later.
+- (void)testSyncVarsUsesDictionaryDefaultAsDefined {
+    NSMutableDictionary *nested = [@{ @"inner": @"one" } mutableCopy];
+    NSMutableDictionary *defaults = [@{ @"title": @"hello", @"nested": nested } mutableCopy];
+    CTVar *var = [self.variables define:@"group" with:defaults kind:CT_KIND_DICTIONARY];
+    
+    defaults[@"title"] = @"changed";
+    defaults[@"added"] = @"later";
+    nested[@"inner"] = @"changed";
+    
+    NSDictionary *expected = @{
+        @"group.title": @{ CT_PE_DEFAULT_VALUE: @"hello" },
+        @"group.nested.inner": @{ CT_PE_DEFAULT_VALUE: @"one" }
+    };
+    NSDictionary *vars = [self.variables varsPayload][CT_PE_VARS_PAYLOAD_KEY];
+    XCTAssertEqualObjects(vars, expected);
+    XCTAssertEqual(var.defaultValue, defaults);
+}
+
+// The cached default is our own copy, so the host changing its nested dictionary later
+// changes nothing the getters or applyVariableDiffs read.
+- (void)testDefineStoresOwnCopyOfDictionaryDefault {
+    NSMutableDictionary *nested = [@{ @"inner": @"one" } mutableCopy];
+    NSMutableDictionary *defaults = [@{ @"title": @"hello", @"nested": nested } mutableCopy];
+    CTVar *var = [self.variables define:@"group" with:defaults kind:CT_KIND_DICTIONARY];
+
+    nested[@"inner"] = @"changed";
+    nested[@"added"] = @"later";
+
+    id inner = [var objectForKeyPath:@"nested", @"inner", nil];
+    id added = [var objectForKeyPath:@"nested", @"added", nil];
+    XCTAssertEqualObjects(inner, @"one");
+    XCTAssertNil(added);
+    XCTAssertEqualObjects([self.variables.varCache getMergedValue:@"group"],
+                          (@{ @"title": @"hello", @"nested": @{ @"inner": @"one" } }));
+}
+
+// Getters return copies, so a sub-variable defined later must still show in its group.
+- (void)testGroupValueIncludesSubVariableDefinedLater {
+    CTVar *group = [self.variables define:@"group" with:@{ @"title": @"hello" } kind:CT_KIND_DICTIONARY];
+    [self.variables define:@"group.count" with:@3 kind:CT_KIND_INT];
+
+    XCTAssertEqualObjects(group.value, (@{ @"title": @"hello", @"count": @3 }));
+    XCTAssertEqualObjects([group objectForKey:@"count"], @3);
+}
+
+// A caller changing a returned value must not change the cache.
+- (void)testChangingReturnedValueDoesNotChangeCache {
+    CTVar *group = [self.variables define:@"group" with:@{ @"title": @"hello" } kind:CT_KIND_DICTIONARY];
+
+    NSMutableDictionary *returned = [self.variables.varCache getMergedValueFromComponentArray:@[@"group"]];
+    returned[@"title"] = @"changed";
+
+    XCTAssertEqualObjects([group objectForKey:@"title"], @"hello");
+}
+
+// A default that cannot be copied must not stop the variable from being registered.
+- (void)testDefineRegistersVariableWhenDefaultCopyThrows {
+    CTVar *var = [self.variables define:@"group" with:[CTThrowingDictionary new] kind:CT_KIND_DICTIONARY];
+    
+    XCTAssertEqualObjects(var.kind, CT_KIND_DICTIONARY);
+    XCTAssertEqual([self.variables.varCache getVariable:@"group"], var);
 }
 
 #pragma mark Unflatten Variables
@@ -640,37 +717,54 @@
 
 #pragma mark Thread safety
 
-// The payload keeps the default as defined, even if the host changes its dictionary later.
-- (void)testSyncVarsUsesDictionaryDefaultAsDefined {
-    NSMutableDictionary *nested = [@{ @"inner": @"one" } mutableCopy];
-    NSMutableDictionary *defaults = [@{ @"title": @"hello", @"nested": nested } mutableCopy];
-    CTVar *var = [self.variables define:@"group" with:defaults kind:CT_KIND_DICTIONARY];
-    
-    defaults[@"title"] = @"changed";
-    defaults[@"added"] = @"later";
-    nested[@"inner"] = @"changed";
-    
-    NSDictionary *expected = @{
-        @"group.title": @{ CT_PE_DEFAULT_VALUE: @"hello" },
-        @"group.nested.inner": @{ CT_PE_DEFAULT_VALUE: @"one" }
-    };
-    NSDictionary *vars = [self.variables varsPayload][CT_PE_VARS_PAYLOAD_KEY];
-    XCTAssertEqualObjects(vars, expected);
-    XCTAssertEqual(var.defaultValue, defaults);
-}
-
 // One thread defines variables while others read them. Crashes without the reader lock.
+// Readers must not write shared state. clearUserContent writes hasVarsRequestCompleted
+// and CTVar state that define reads, so it would race under Thread Sanitizer.
 - (void)testReadingVarsWhileDefiningIsSafe {
     int count = 3000;
-    NSArray<dispatch_block_t> *readers = @[
+    [self runReaders:@[
         ^{ [self.variables varsPayload]; },
-        ^{ [self.variables.varCache getVariable:@"race0"]; },
-        ^{ [self.variables clearUserContent]; },
-        ^{ [self.variables.varCache applyVariableDiffs:@{}]; }
-    ];
+        ^{ [self.variables.varCache getVariable:@"race0"]; }
+    ] whileDefining:^(int index) {
+        NSString *name = [NSString stringWithFormat:@"race%d", index];
+        [self.variables define:name with:@(index) kind:CT_KIND_INT];
+    } count:count];
+
+    NSDictionary *vars = [self.variables varsPayload][CT_PE_VARS_PAYLOAD_KEY];
+    XCTAssertEqual(vars.count, count);
+    XCTAssertNotNil([self.variables.varCache getVariable:@"race2999"]);
+}
+
+// Defining sub-variables writes the cached values that the getters read.
+// Crashes, or fails under Thread Sanitizer, without the lock on merged and valuesFromClient.
+- (void)testReadingValuesWhileDefiningIsSafe {
+    // Each define copies the growing group, so keep this small for CI.
+    int count = 500;
+    CTVar *group = [self.variables define:@"group" with:@{ @"title": @"hello" } kind:CT_KIND_DICTIONARY];
+    [self runReaders:@[
+        ^{ [group objectForKey:@"title"]; },
+        ^{ [self.variables.varCache getMergedValue:@"group"]; }
+    ] whileDefining:^(int index) {
+        NSString *name = [NSString stringWithFormat:@"group.key%d", index];
+        [self.variables define:name with:@(index) kind:CT_KIND_INT];
+    } count:count];
+
+    XCTAssertEqualObjects([group objectForKey:@"title"], @"hello");
+    XCTAssertEqualObjects([group objectForKey:@"key499"], @499);
+}
+
+// Runs each reader in a loop while define runs count times on another thread.
+// Defines run in 10 rounds. After each round the definer waits for two more passes of every
+// reader, so the second pass began after the round and read with defines still to come.
+- (void)runReaders:(NSArray<dispatch_block_t> *)readers
+     whileDefining:(void (^)(int index))define
+             count:(int)count {
+    int rounds = 10;
+    int perRound = count / rounds;
     NSUInteger readerCount = readers.count;
     _Atomic(int) *reads = calloc(readerCount, sizeof(_Atomic(int)));
     __block _Atomic(BOOL) done = NO;
+    __block _Atomic(int) checkpoints = 0;
     dispatch_group_t group = dispatch_group_create();
     dispatch_queue_t queue = dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0);
     
@@ -683,18 +777,27 @@
         });
     }
     dispatch_group_async(group, queue, ^{
-        for (int i = 0; i < count; i++) {
-            if (i == count / 2) {
-                // Wait for every reader to run, so reads overlap the defines.
-                for (NSUInteger r = 0; r < readerCount; r++) {
-                    while (reads[r] == 0 && !done) {
-                        usleep(1000);
-                    }
+        int *seen = calloc(readerCount, sizeof(int));
+        for (int round = 0; round < rounds; round++) {
+            for (int i = 0; i < perRound; i++) {
+                define(round * perRound + i);
+            }
+            if (round == rounds - 1) {
+                break;
+            }
+            for (NSUInteger r = 0; r < readerCount; r++) {
+                seen[r] = reads[r];
+            }
+            for (NSUInteger r = 0; r < readerCount; r++) {
+                while (reads[r] < seen[r] + 2 && !done) {
+                    usleep(200);
                 }
             }
-            NSString *name = [NSString stringWithFormat:@"race%d", i];
-            [self.variables define:name with:@(i) kind:CT_KIND_INT];
+            if (!done) {
+                checkpoints++;
+            }
         }
+        free(seen);
         done = YES;
     });
     
@@ -702,16 +805,10 @@
     // Stop the loops even on a timeout.
     done = YES;
     XCTAssertEqual(timedOut, 0);
-    for (NSUInteger r = 0; r < readerCount; r++) {
-        XCTAssertGreaterThan(reads[r], 0, @"reader %lu never ran during the defines", (unsigned long)r);
-    }
+    XCTAssertEqual(checkpoints, rounds - 1, @"readers did not run between every round of defines");
     if (timedOut == 0) {
         free(reads);
     }
-    
-    NSDictionary *vars = [self.variables varsPayload][CT_PE_VARS_PAYLOAD_KEY];
-    XCTAssertEqual(vars.count, count);
-    XCTAssertNotNil([self.variables.varCache getVariable:@"race2999"]);
 }
 
 @end

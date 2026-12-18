@@ -4,20 +4,13 @@
 
 static BOOL LPVAR_PRINTED_CALLBACK_WARNING = NO;
 
-// Deep copy for dictionaries, copy for strings.
+// Falls back to the value itself if the copy throws, so CTVar init still registers the variable.
 static id CTVarSnapshotValue(id value) {
-    if ([value isKindOfClass:[NSDictionary class]]) {
-        NSDictionary *source = value;
-        NSMutableDictionary *snapshot = [NSMutableDictionary dictionaryWithCapacity:source.count];
-        [source enumerateKeysAndObjectsUsingBlock:^(id key, id obj, BOOL *stop) {
-            snapshot[key] = CTVarSnapshotValue(obj);
-        }];
-        return [snapshot copy];
+    @try {
+        return [CTVarCache ownedCopyOfValue:value];
+    } @catch (NSException *e) {
+        return value;
     }
-    if ([value isKindOfClass:[NSString class]]) {
-        return [value copy];
-    }
-    return value;
 }
 
 @interface CTVar (PrivateProperties)
@@ -49,6 +42,7 @@ static id CTVarSnapshotValue(id value) {
         self.varCache = cache;
         _nameComponents = [self.varCache getNameComponents:name];
         _defaultValue = defaultValue;
+        // Own copy, so varsPayload on another thread never reads the host's object.
         _defaultValueSnapshot = CTVarSnapshotValue(defaultValue);
         _value = defaultValue;
         _kind = kind;

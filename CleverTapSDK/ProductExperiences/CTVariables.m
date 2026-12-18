@@ -46,19 +46,13 @@
         return nil;
     }
 
-    @synchronized (self.varCache.vars) {
-        CT_TRY
-        CTVar *existing = [self.varCache getVariable:name];
-        if (existing) {
-            return existing;
-        }
-        CT_END_TRY
-        CTVar *var = [[CTVar alloc] initWithName:name
-                                withDefaultValue:defaultValue
-                                        withKind:kind
-                                        varCache:self.varCache];
-        return var;
-    }
+    CTVarCache *varCache = self.varCache;
+    return [varCache variableNamed:name orAdd:^CTVar *{
+        return [[CTVar alloc] initWithName:name
+                          withDefaultValue:defaultValue
+                                  withKind:kind
+                                  varCache:varCache];
+    }];
 }
 
 #pragma mark Handle Response
