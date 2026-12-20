@@ -24,13 +24,15 @@
 @property (atomic, readonly) NSString *fallbackDeviceId;
 @property (atomic, readwrite) NSString *library;
 @property (assign, readonly) BOOL wifi;
+// NO until the first reachability result, so wifi is left out of af until then. Always NO on tvOS.
+@property (assign, readonly) BOOL wifiKnown;
 @property (assign, readonly) BOOL isOnline;
 @property (assign, readonly) BOOL enableFileProtection;
 @property (strong, readonly) NSMutableArray<CTValidationResult*>* validationErrors;
 @property (strong, readonly) NSLocale *systemLocale;
 @property (strong, readonly) NSNumber *deviceType;
 @property (assign, readonly) BOOL lowPowerModeEnabled;
-// NSProcessInfoThermalState raw value, nil below iOS/tvOS 11.
+// NSProcessInfoThermalState raw value, 0 to 3.
 @property (strong, readonly) NSNumber *thermalState;
 // Set by refreshDisplaySettings, nil until then.
 @property (atomic, strong, readonly) NSNumber *darkMode;
@@ -46,7 +48,7 @@
 // RAM tier in GB (1, 2, 3, 4, 6, 8, 12 or 16 and up) and CPU core count.
 @property (strong, readonly) NSNumber *ramTier;
 @property (strong, readonly) NSNumber *cpuCount;
-// Cellular or hotspot, and Low Data Mode. nil while unknown or while network info reporting is off.
+// Cellular or hotspot, and Low Data Mode. nil while unknown, only sent with network info reporting on.
 @property (strong, readonly) NSNumber *metered;
 @property (strong, readonly) NSNumber *lowData;
 
@@ -57,4 +59,6 @@
 - (BOOL)isErrorDeviceID;
 - (void)refreshDisplaySettings;
 - (void)refreshPushStatus;
+// Radio, metered and lowData are only sent with network info reporting on, so they are only watched then.
+- (void)setNetworkInfoUpdatesEnabled:(BOOL)enabled;
 @end

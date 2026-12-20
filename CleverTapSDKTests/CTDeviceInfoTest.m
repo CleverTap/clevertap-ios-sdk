@@ -11,10 +11,16 @@
 #import <CoreTelephony/CTTelephonyNetworkInfo.h>
 #import <UserNotifications/UserNotifications.h>
 #import <OCMock/OCMock.h>
+#import <stdatomic.h>
 #import "CTDeviceInfo.h"
 #import "CTConstants.h"
 #import "CTUIUtils.h"
 #import "CleverTapInstanceConfig.h"
+#if __has_include(<CleverTapSDK/CleverTapSDK-Swift.h>)
+#import <CleverTapSDK/CleverTapSDK-Swift.h>
+#else
+#import "CleverTapSDK-Swift.h"
+#endif
 
 @interface CTDeviceInfo (Tests)
 + (NSString *)textSizeForContentSizeCategory:(UIContentSizeCategory)category;
@@ -23,6 +29,27 @@
 + (NSNumber *)ramTierForBytes:(unsigned long long)bytes;
 + (BOOL)isOnlineForFlags:(SCNetworkReachabilityFlags)flags;
 - (void)handleReachabilityUpdate:(SCNetworkReachabilityFlags)flags;
+- (void)updateRadio;
++ (dispatch_queue_t)radioQueue;
+- (NSString *)getCurrentRadioAccessTechnology;
+@end
+
+// Stands in for the system's answer: tells the test when a reachability update arrives, and passes on the
+// flags the test chose, so the result does not depend on the host's network.
+static void (^reachabilityProbe)(void);
+static SCNetworkReachabilityFlags reachabilityProbeFlags;
+// When set, updates are dropped, so the instance keeps the state it started from.
+static BOOL reachabilityProbeDropsUpdates;
+
+@interface CTReachabilityProbeDeviceInfo : CTDeviceInfo
+@end
+
+@implementation CTReachabilityProbeDeviceInfo
+- (void)handleReachabilityUpdate:(SCNetworkReachabilityFlags)flags {
+    if (reachabilityProbeDropsUpdates) return;
+    [super handleReachabilityUpdate:reachabilityProbeFlags];
+    if (reachabilityProbe) reachabilityProbe();
+}
 @end
 
 @interface CTDeviceInfoTest : XCTestCase
@@ -289,19 +316,26 @@
 }
 
 - (void)test_initWithConfig_readsOnlineStateWithoutWaitingForAChange{
-    // Compare with the system's own answer, so the test also passes on an offline host.
-    SCNetworkReachabilityRef reachability = SCNetworkReachabilityCreateWithName(NULL, [kCTApiDomain UTF8String]);
-    SCNetworkReachabilityFlags flags = 0;
-    BOOL expected = reachability && SCNetworkReachabilityGetFlags(reachability, &flags) && [CTDeviceInfo isOnlineForFlags:flags];
-    if (reachability) CFRelease(reachability);
-
+    [self addTeardownBlock:^{ reachabilityProbe = nil; }];
     CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
-    CTDeviceInfo *deviceInfo = [[CTDeviceInfo alloc] initWithConfig:config andCleverTapID:nil];
 
-    NSPredicate *matches = [NSPredicate predicateWithBlock:^BOOL(CTDeviceInfo *info, NSDictionary *bindings) {
-        return info.isOnline == expected;
-    }];
-    [self waitForExpectations:@[[self expectationForPredicate:matches evaluatedWithObject:deviceInfo handler:nil]] timeout:5.0];
+    // Online and offline, so the offline case can't pass on the default NO alone.
+    for (NSNumber *flags in @[@(kSCNetworkReachabilityFlagsReachable), @0]) {
+        XCTestExpectation *initialRead = [self expectationWithDescription:@"Initial reachability read."];
+        // A real network change during the test would call it again.
+        initialRead.assertForOverFulfill = NO;
+        reachabilityProbeFlags = (SCNetworkReachabilityFlags)flags.unsignedIntValue;
+        reachabilityProbe = ^{ [initialRead fulfill]; };
+
+        // Nothing changes the network here, so only the read at init can deliver an update.
+        CTDeviceInfo *deviceInfo = [[CTReachabilityProbeDeviceInfo alloc] initWithConfig:config andCleverTapID:nil];
+        [self waitForExpectations:@[initialRead] timeout:5.0];
+        reachabilityProbe = nil;
+
+        BOOL online = flags.unsignedIntValue != 0;
+        XCTAssertEqual([deviceInfo isOnline], online);
+        XCTAssertEqual([deviceInfo wifi], online);
+    }
 }
 
 - (void)test_initWithConfig_startsThePushStatusRead{
@@ -314,13 +348,53 @@
     [self waitForExpectations:@[[self expectationForPredicate:cached evaluatedWithObject:deviceInfo handler:nil]] timeout:2.0];
 }
 
+// Radio reads run on one serial queue. Waiting for it to empty means every read asked for so far is done.
+- (void)waitForRadioReads {
+    dispatch_sync([CTDeviceInfo radioQueue], ^{});
+}
+
 - (void)test_radio_updatesOnRadioAccessTechnologyChange{
     CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
     CTDeviceInfo *deviceInfo = [[CTDeviceInfo alloc] initWithConfig:config andCleverTapID:nil];
+    [deviceInfo setNetworkInfoUpdatesEnabled:YES];
+    [self waitForRadioReads];
     [deviceInfo setValue:@"stale" forKey:@"currentRadio"];
     XCTAssertEqualObjects([deviceInfo radio], @"stale");
 
     [[NSNotificationCenter defaultCenter] postNotificationName:CTServiceRadioAccessTechnologyDidChangeNotification object:nil];
+    [self waitForRadioReads];
+    XCTAssertNotEqualObjects([deviceInfo radio], @"stale");
+}
+
+- (void)test_radio_ignoresRadioChanges_untilRadioUpdatesAreEnabled{
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
+    CTDeviceInfo *deviceInfo = [[CTDeviceInfo alloc] initWithConfig:config andCleverTapID:nil];
+    [deviceInfo setValue:@"stale" forKey:@"currentRadio"];
+
+    [[NSNotificationCenter defaultCenter] postNotificationName:CTServiceRadioAccessTechnologyDidChangeNotification object:nil];
+    [self waitForRadioReads];
+    XCTAssertEqualObjects([deviceInfo radio], @"stale");
+}
+
+- (void)test_radio_ignoresRadioChanges_afterRadioUpdatesAreDisabled{
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
+    CTDeviceInfo *deviceInfo = [[CTDeviceInfo alloc] initWithConfig:config andCleverTapID:nil];
+    [deviceInfo setNetworkInfoUpdatesEnabled:YES];
+    [self waitForRadioReads];
+    [deviceInfo setNetworkInfoUpdatesEnabled:NO];
+    [deviceInfo setValue:@"stale" forKey:@"currentRadio"];
+
+    [[NSNotificationCenter defaultCenter] postNotificationName:CTServiceRadioAccessTechnologyDidChangeNotification object:nil];
+    [self waitForRadioReads];
+    XCTAssertEqualObjects([deviceInfo radio], @"stale");
+}
+
+- (void)test_setNetworkInfoUpdatesEnabled_readsRadioAgainWhenTurnedOn{
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
+    CTDeviceInfo *deviceInfo = [[CTDeviceInfo alloc] initWithConfig:config andCleverTapID:nil];
+    [deviceInfo setValue:@"stale" forKey:@"currentRadio"];
+
+    [deviceInfo setNetworkInfoUpdatesEnabled:YES];
     XCTAssertNotEqualObjects([deviceInfo radio], @"stale");
 }
 
@@ -341,6 +415,145 @@
     }];
     [self waitForExpectations:@[[self expectationForPredicate:cached evaluatedWithObject:_classObject handler:nil]] timeout:2.0];
     XCTAssertEqualObjects([_classObject pushStatus], @(systemStatus));
+}
+
+- (void)test_initWithConfig_startsFromTheLastKnownOnlineState{
+    CTDeviceInfo *first = [[CTDeviceInfo alloc] init];
+    reachabilityProbeDropsUpdates = YES;
+    [self addTeardownBlock:^{
+        reachabilityProbeDropsUpdates = NO;
+        [first handleReachabilityUpdate:0];
+    }];
+    [first handleReachabilityUpdate:kSCNetworkReachabilityFlagsReachable];
+
+    // Its own updates are dropped, so the state seen here can only be the one it started from.
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
+    CTDeviceInfo *second = [[CTReachabilityProbeDeviceInfo alloc] initWithConfig:config andCleverTapID:nil];
+    XCTAssertTrue([second isOnline]);
+    XCTAssertTrue([second wifi]);
+    XCTAssertTrue([second wifiKnown]);
+}
+
+- (void)test_initWithConfig_staysOfflineWhenItCanNotWatchReachability{
+    CTDeviceInfo *first = [[CTDeviceInfo alloc] init];
+    [self addTeardownBlock:^{ [first handleReachabilityUpdate:0]; }];
+    [first handleReachabilityUpdate:kSCNetworkReachabilityFlagsReachable];
+
+    // A proxy domain that is not ASCII gets no reachability object, so no update would ever correct a
+    // state copied from another instance.
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount"
+                                                                            accountToken:@"testToken"
+                                                                             proxyDomain:@"ex\u00e4mple.com"];
+    CTDeviceInfo *second = [[CTDeviceInfo alloc] initWithConfig:config andCleverTapID:nil];
+    XCTAssertFalse([second isOnline]);
+    XCTAssertFalse([second wifi]);
+    XCTAssertFalse([second wifiKnown]);
+}
+
+- (void)test_wifiKnown_isSetByTheFirstReachabilityUpdate{
+    CTDeviceInfo *deviceInfo = [[CTDeviceInfo alloc] init];
+    XCTAssertFalse([deviceInfo wifiKnown]);
+
+    [deviceInfo handleReachabilityUpdate:0];
+    XCTAssertTrue([deviceInfo wifiKnown]);
+    XCTAssertFalse([deviceInfo wifi]);
+}
+
+- (void)test_setNetworkInfoUpdatesEnabled_twice_listensOnlyOnce{
+    __block atomic_int updates = 0;
+    id deviceInfo = OCMPartialMock([[CTDeviceInfo alloc] init]);
+    [self addTeardownBlock:^{ [deviceInfo stopMocking]; }];
+    OCMStub([deviceInfo updateRadio]).andDo(^(NSInvocation *invocation) { atomic_fetch_add(&updates, 1); });
+
+    [deviceInfo setNetworkInfoUpdatesEnabled:YES];
+    [deviceInfo setNetworkInfoUpdatesEnabled:YES];
+    [[NSNotificationCenter defaultCenter] postNotificationName:CTServiceRadioAccessTechnologyDidChangeNotification object:nil];
+    [self waitForRadioReads];
+
+    // One first read and one for the change, however many times it is turned on.
+    XCTAssertEqual(atomic_load(&updates), 2);
+    [deviceInfo setNetworkInfoUpdatesEnabled:NO];
+}
+
+- (void)test_radio_doesNotReadOnTheCallingThread{
+    id deviceInfo = OCMPartialMock([[CTDeviceInfo alloc] init]);
+    [self addTeardownBlock:^{ [deviceInfo stopMocking]; }];
+    OCMReject([deviceInfo getCurrentRadioAccessTechnology]);
+
+    XCTAssertNil([deviceInfo radio]);
+    OCMVerifyAll(deviceInfo);
+}
+
+- (void)test_setNetworkInfoUpdatesEnabled_readsRadioOffTheMainThread{
+    XCTestExpectation *read = [self expectationWithDescription:@"First radio read."];
+    __block BOOL readOnMain = YES;
+    id deviceInfo = OCMPartialMock([[CTDeviceInfo alloc] init]);
+    [self addTeardownBlock:^{ [deviceInfo setNetworkInfoUpdatesEnabled:NO]; [deviceInfo stopMocking]; }];
+    OCMStub([deviceInfo getCurrentRadioAccessTechnology]).andDo(^(NSInvocation *invocation) {
+        readOnMain = [NSThread isMainThread];
+        __unsafe_unretained NSString *value = @"LTE";
+        [invocation setReturnValue:&value];
+        [read fulfill];
+    });
+
+    [deviceInfo setNetworkInfoUpdatesEnabled:YES];
+    [self waitForExpectations:@[read] timeout:5.0];
+
+    XCTAssertFalse(readOnMain);
+    [self waitForRadioReads];
+    XCTAssertEqualObjects([deviceInfo radio], @"LTE");
+}
+
+#pragma mark - Network cost monitor
+
+- (NSInteger)networkCostMonitorUsers {
+    return [[[CTNetworkCostMonitor shared] valueForKey:@"userCount"] integerValue];
+}
+
+- (void)test_setNetworkInfoUpdatesEnabled_holdsTheNetworkCostMonitorOncePerInstance{
+    NSInteger before = [self networkCostMonitorUsers];
+    CTDeviceInfo *deviceInfo = [[CTDeviceInfo alloc] init];
+
+    [deviceInfo setNetworkInfoUpdatesEnabled:YES];
+    [deviceInfo setNetworkInfoUpdatesEnabled:YES];
+    XCTAssertEqual([self networkCostMonitorUsers], before + 1);
+    XCTAssertTrue([[[CTNetworkCostMonitor shared] valueForKey:@"isRunning"] boolValue]);
+
+    [deviceInfo setNetworkInfoUpdatesEnabled:NO];
+    [deviceInfo setNetworkInfoUpdatesEnabled:NO];
+    XCTAssertEqual([self networkCostMonitorUsers], before);
+}
+
+- (void)test_dealloc_givesBackTheNetworkCostMonitor{
+    NSInteger before = [self networkCostMonitorUsers];
+    @autoreleasepool {
+        CTDeviceInfo *deviceInfo = [[CTDeviceInfo alloc] init];
+        [deviceInfo setNetworkInfoUpdatesEnabled:YES];
+        XCTAssertEqual([self networkCostMonitorUsers], before + 1);
+        [self waitForRadioReads];
+    }
+    XCTAssertEqual([self networkCostMonitorUsers], before);
+}
+
+- (void)test_networkCostMonitor_stopsWithItsLastUser{
+    CTNetworkCostMonitor *monitor = [CTNetworkCostMonitor shared];
+    NSInteger before = [self networkCostMonitorUsers];
+    // Only meaningful when nothing else in the test process is holding it.
+    XCTSkipIf(before != 0, @"Another instance in this test run has network info reporting on.");
+
+    [monitor start];
+    [monitor start];
+    [monitor stop];
+    XCTAssertTrue([[monitor valueForKey:@"isRunning"] boolValue]);
+
+    [monitor stop];
+    XCTAssertFalse([[monitor valueForKey:@"isRunning"] boolValue]);
+    XCTAssertNil(monitor.metered);
+    XCTAssertNil(monitor.lowData);
+
+    // One stop too many does nothing.
+    [monitor stop];
+    XCTAssertEqual([self networkCostMonitorUsers], 0);
 }
 
 @end

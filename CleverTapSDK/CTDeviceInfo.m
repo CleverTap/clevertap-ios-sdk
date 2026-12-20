@@ -2,6 +2,7 @@
 #import <UIKit/UIKit.h>
 #import <UserNotifications/UserNotifications.h>
 #import <sys/utsname.h>
+#import <stdatomic.h>
 
 #import "CleverTap.h"
 #import "CTConstants.h"
@@ -58,12 +59,17 @@ static NSNumber *_cpuCount;
 
 // Shared, since one per instance made observers get each radio change twice.
 static CTTelephonyNetworkInfo *_networkInfo;
+// Last state any instance saw, so a new instance doesn't report offline until its own first read.
+static atomic_bool _lastKnownWifi;
+static atomic_bool _lastKnownIsOnline;
+static atomic_bool _lastKnownIsSet;
 #endif
 
 @interface CTDeviceInfo () {
 #if !CLEVERTAP_NO_REACHABILITY_SUPPORT
     SCNetworkReachabilityRef _reachability;
     dispatch_queue_t _reachabilityQueue;
+    BOOL _networkInfoUpdatesEnabled;
 #endif
 }
 
@@ -82,6 +88,7 @@ static CTTelephonyNetworkInfo *_networkInfo;
 @property (atomic, strong, readwrite) NSNumber *boldText;
 // Written on the reachability queue, read from the SDK queues.
 @property (atomic, assign, readwrite) BOOL wifi;
+@property (atomic, assign, readwrite) BOOL wifiKnown;
 @property (atomic, assign, readwrite) BOOL isOnline;
 // Updated when the radio technology changes.
 @property (atomic, copy) NSString *currentRadio;
@@ -116,6 +123,10 @@ static void CleverTapReachabilityHandler(SCNetworkReachabilityRef target, SCNetw
     BOOL isOnline = [[self class] isOnlineForFlags:flags];
     self.wifi = wifi;
     self.isOnline = isOnline;
+    self.wifiKnown = YES;
+    atomic_store(&_lastKnownWifi, wifi);
+    atomic_store(&_lastKnownIsOnline, isOnline);
+    atomic_store(&_lastKnownIsSet, true);
     CleverTapLogStaticInternal(@"Updating wifi to: %@ and isOnline to %@", @(wifi), @(isOnline));
 }
 
@@ -158,7 +169,10 @@ static void CleverTapReachabilityHandler(SCNetworkReachabilityRef target, SCNetw
                 if (!SCNetworkReachabilitySetDispatchQueue(_reachability, _reachabilityQueue)) {
                     SCNetworkReachabilitySetCallback(_reachability, NULL, NULL);
                 } else {
-                    // Read the current state now, so a new instance doesn't report offline until the first change.
+                    // Start from the last known state, so a new instance isn't offline until its first read.
+                    self.wifi = atomic_load(&_lastKnownWifi);
+                    self.isOnline = atomic_load(&_lastKnownIsOnline);
+                    self.wifiKnown = atomic_load(&_lastKnownIsSet);
                     __weak CTDeviceInfo *weakSelf = self;
                     SCNetworkReachabilityRef reachability = (SCNetworkReachabilityRef)CFRetain(_reachability);
                     dispatch_async(_reachabilityQueue, ^{
@@ -175,13 +189,6 @@ static void CleverTapReachabilityHandler(SCNetworkReachabilityRef target, SCNetw
         dispatch_once(&networkInfoOnceToken, ^{
             _networkInfo = [CTTelephonyNetworkInfo new];
         });
-        if (@available(iOS 12.0, *)) {
-            // Keep radio current, e.g. LTE to 5G. Removed in dealloc.
-            [[NSNotificationCenter defaultCenter] addObserver:self
-                                                     selector:@selector(radioAccessTechnologyDidChange:)
-                                                         name:CTServiceRadioAccessTechnologyDidChangeNotification
-                                                       object:nil];
-        }
 #endif
         [self initDeviceID:cleverTapID];
 #if !CLEVERTAP_TVOS
@@ -205,6 +212,10 @@ static void CleverTapReachabilityHandler(SCNetworkReachabilityRef target, SCNetw
 - (void)dealloc {
     [[NSNotificationCenter defaultCenter] removeObserver:self];
 #if !CLEVERTAP_NO_REACHABILITY_SUPPORT
+    // Give back this instance's hold on the shared network cost monitor.
+    if (_networkInfoUpdatesEnabled) {
+        [[CTNetworkCostMonitor shared] stop];
+    }
     if (_reachability) {
         SCNetworkReachabilitySetCallback(_reachability, NULL, NULL);
         SCNetworkReachabilitySetDispatchQueue(_reachability, NULL);
@@ -540,10 +551,7 @@ static void CleverTapReachabilityHandler(SCNetworkReachabilityRef target, SCNetw
 }
 
 - (NSNumber *)thermalState {
-    if (@available(iOS 11.0, tvOS 11.0, *)) {
-        return @([[NSProcessInfo processInfo] thermalState]);
-    }
-    return nil;
+    return @([[NSProcessInfo processInfo] thermalState]);
 }
 
 - (void)refreshDisplaySettings {
@@ -556,24 +564,21 @@ static void CleverTapReachabilityHandler(SCNetworkReachabilityRef target, SCNetw
     }
 
 #if !CLEVERTAP_TVOS
-    self.boldText = @(UIAccessibilityIsBoldTextEnabled());
+    // UIDevice has no battery API on tvOS.
     [self refreshBattery];
 #endif
+    self.boldText = @(UIAccessibilityIsBoldTextEnabled());
     self.reduceMotion = @(UIAccessibilityIsReduceMotionEnabled());
 
     // The key window follows an app's own light or dark override. Without one yet, use the screen's traits,
     // so the first App Launched still carries the values.
     UIWindow *keyWindow = [CTUIUtils getKeyWindow];
     UITraitCollection *traits = keyWindow ? keyWindow.traitCollection : [UIScreen mainScreen].traitCollection;
-    if (@available(iOS 12.0, tvOS 10.0, *)) {
-        self.darkMode = [[self class] darkModeForInterfaceStyle:traits.userInterfaceStyle];
-    }
-    if (@available(iOS 10.0, tvOS 10.0, *)) {
-        self.textSize = [[self class] textSizeForContentSizeCategory:traits.preferredContentSizeCategory];
-    }
+    self.darkMode = [[self class] darkModeForInterfaceStyle:traits.userInterfaceStyle];
+    self.textSize = [[self class] textSizeForContentSizeCategory:traits.preferredContentSizeCategory];
 }
 
-+ (NSNumber *)darkModeForInterfaceStyle:(UIUserInterfaceStyle)style API_AVAILABLE(ios(12.0), tvos(10.0)) {
++ (NSNumber *)darkModeForInterfaceStyle:(UIUserInterfaceStyle)style {
     if (style == UIUserInterfaceStyleUnspecified) return nil;
     // Box as BOOL so it serializes as true/false, not 0/1.
     return @((BOOL)(style == UIUserInterfaceStyleDark));
@@ -656,12 +661,10 @@ static void CleverTapReachabilityHandler(SCNetworkReachabilityRef target, SCNetw
 }
 
 - (void)refreshPushStatus {
-    if (@available(iOS 10.0, tvOS 10.0, *)) {
-        // Completes on a system background queue, so pushStatus is atomic.
-        [[UNUserNotificationCenter currentNotificationCenter] getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
-            self.pushStatus = @(settings.authorizationStatus);
-        }];
-    }
+    // Completes on a system background queue, so pushStatus is atomic.
+    [[UNUserNotificationCenter currentNotificationCenter] getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
+        self.pushStatus = @(settings.authorizationStatus);
+    }];
 }
 
 + (NSString *)textSizeForContentSizeCategory:(UIContentSizeCategory)category {
@@ -720,22 +723,33 @@ static void CleverTapReachabilityHandler(SCNetworkReachabilityRef target, SCNetw
 }
 
 - (NSString *)radio {
-    NSString *radio = self.currentRadio;
-    if (!radio) {
-        radio = [self updateRadio];
-    }
-    return radio;
+    // nil until the read started by setNetworkInfoUpdatesEnabled: lands. No telephony read on the caller's thread.
+    return self.currentRadio;
+}
+
+// One serial queue for every radio read, for all instances. They share one CTTelephonyNetworkInfo, and
+// no caller's thread waits on it.
++ (dispatch_queue_t)radioQueue {
+    static dispatch_queue_t queue;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        queue = dispatch_queue_create("com.clevertap.deviceInfo.radioQueue", DISPATCH_QUEUE_SERIAL);
+    });
+    return queue;
 }
 
 - (void)radioAccessTechnologyDidChange:(NSNotification *)notification {
-    [self updateRadio];
+    __weak CTDeviceInfo *weakSelf = self;
+    dispatch_async([[self class] radioQueue], ^{
+        [weakSelf updateRadio];
+    });
 }
 
-- (NSString *)updateRadio {
+// Runs on radioQueue.
+- (void)updateRadio {
     NSString *radio = [self getCurrentRadioAccessTechnology] ?: @"";
     self.currentRadio = radio;
     CleverTapLogStaticInternal(@"Updated radio to %@", radio);
-    return radio;
 }
 
 #pragma clang diagnostic push
@@ -772,6 +786,36 @@ static void CleverTapReachabilityHandler(SCNetworkReachabilityRef target, SCNetw
     return radioValue;
 }
 #endif
+
+- (void)setNetworkInfoUpdatesEnabled:(BOOL)enabled {
+    // tvOS has no radio and no network cost monitor, so there is nothing to watch.
+#if !CLEVERTAP_NO_REACHABILITY_SUPPORT
+    @synchronized (self) {
+        if (enabled == _networkInfoUpdatesEnabled) return;
+        _networkInfoUpdatesEnabled = enabled;
+        if (enabled) {
+            // Keeps radio current, e.g. LTE to 5G. Clear the cached value first, since it was not
+            // updated while the listener was off. Removed in dealloc.
+            self.currentRadio = nil;
+            [[NSNotificationCenter defaultCenter] addObserver:self
+                                                     selector:@selector(radioAccessTechnologyDidChange:)
+                                                         name:CTServiceRadioAccessTechnologyDidChangeNotification
+                                                       object:nil];
+            // First read off the caller's thread, which is the main thread at app launch.
+            __weak CTDeviceInfo *weakSelf = self;
+            dispatch_async([[self class] radioQueue], ^{
+                [weakSelf updateRadio];
+            });
+            [[CTNetworkCostMonitor shared] start];
+        } else {
+            [[NSNotificationCenter defaultCenter] removeObserver:self
+                                                            name:CTServiceRadioAccessTechnologyDidChangeNotification
+                                                          object:nil];
+            [[CTNetworkCostMonitor shared] stop];
+        }
+    }
+#endif
+}
 
 - (NSLocale *)systemLocale {
     if (!_systemLocale) {

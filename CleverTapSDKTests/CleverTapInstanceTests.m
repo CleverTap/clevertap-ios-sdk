@@ -763,7 +763,56 @@
     [mockDeviceInfo stopMocking];
 }
 
+- (void)test_appFields_leaveOutWifiAndRadio_whileUnknown {
+    [self.cleverTapInstance enableDeviceNetworkInfoReporting:YES];
+    id mockDeviceInfo = OCMPartialMock(self.cleverTapInstance.deviceInfo);
+    OCMStub([mockDeviceInfo wifiKnown]).andReturn(NO);
+    OCMStub([mockDeviceInfo radio]).andReturn(@"");
+
+    NSDictionary *appFields = [self batchHeaderForTesting][@"af"];
+    XCTAssertNil(appFields[CLTAP_CONNECTED_TO_WIFI]);
+    XCTAssertNil(appFields[CLTAP_NETWORK_TYPE]);
+    XCTAssertEqualObjects(appFields[@"useIP"], @YES);
+    [mockDeviceInfo stopMocking];
+    [self.cleverTapInstance enableDeviceNetworkInfoReporting:NO];
+}
+
+- (void)test_appFields_containWifiAndRadio_whenKnown {
+    [self.cleverTapInstance enableDeviceNetworkInfoReporting:YES];
+    id mockDeviceInfo = OCMPartialMock(self.cleverTapInstance.deviceInfo);
+    OCMStub([mockDeviceInfo wifiKnown]).andReturn(YES);
+    OCMStub([mockDeviceInfo wifi]).andReturn(NO);
+    OCMStub([mockDeviceInfo radio]).andReturn(@"LTE");
+
+    NSDictionary *appFields = [self batchHeaderForTesting][@"af"];
+    XCTAssertEqualObjects(appFields[CLTAP_CONNECTED_TO_WIFI], @NO);
+    XCTAssertEqualObjects(appFields[CLTAP_NETWORK_TYPE], @"LTE");
+    [mockDeviceInfo stopMocking];
+    [self.cleverTapInstance enableDeviceNetworkInfoReporting:NO];
+}
+
+- (void)test_enableDeviceNetworkInfoReporting_turnsRadioUpdatesOnAndOff {
+    id mockDeviceInfo = OCMPartialMock(self.cleverTapInstance.deviceInfo);
+    [self addTeardownBlock:^{ [mockDeviceInfo stopMocking]; }];
+
+    OCMExpect([mockDeviceInfo setNetworkInfoUpdatesEnabled:YES]);
+    [self.cleverTapInstance enableDeviceNetworkInfoReporting:YES];
+    OCMVerifyAll(mockDeviceInfo);
+
+    OCMExpect([mockDeviceInfo setNetworkInfoUpdatesEnabled:NO]);
+    [self.cleverTapInstance enableDeviceNetworkInfoReporting:NO];
+    OCMVerifyAll(mockDeviceInfo);
+}
+
 #pragma mark - setCustomSdkVersion:version:
+
+- (void)test_setCustomSdkVersion_cannotReplaceBuiltInAppFields {
+    [self.cleverTapInstance setCustomSdkVersion:@"Make" version:99];
+    [self.cleverTapInstance setCustomSdkVersion:CLTAP_SDK_VERSION version:99];
+    NSDictionary *appFields = [self batchHeaderForTesting][@"af"];
+    XCTAssertEqualObjects(appFields[@"Make"], @"Apple");
+    XCTAssertEqualObjects(appFields[CLTAP_SDK_VERSION], @([self.cleverTapInstance.deviceInfo.sdkVersion integerValue]));
+}
 
 - (void)test_setCustomSdkVersion_appearsInBatchHeaderAppFields {
     [self.cleverTapInstance setCustomSdkVersion:@"CT_UnitTestSDK" version:42];
@@ -784,6 +833,59 @@
     [self.cleverTapInstance setCustomSdkVersion:@"CT_OverwriteSDK" version:2];
     NSDictionary *appFields = [self batchHeaderForTesting][@"af"];
     XCTAssertEqualObjects(appFields[@"CT_OverwriteSDK"], @2);
+}
+
+- (void)test_setCustomSdkVersion_ignoresReservedAppFieldKeys {
+    // wifi is only written with network info reporting on, so a custom value would be sent as it is.
+    [self.cleverTapInstance enableDeviceNetworkInfoReporting:NO];
+    [self.cleverTapInstance setCustomSdkVersion:CLTAP_CONNECTED_TO_WIFI version:3];
+    [self.cleverTapInstance setCustomSdkVersion:@"pushStatus" version:5];
+    [self.cleverTapInstance setCustomSdkVersion:@"LIAMC" version:7];
+    id mockDeviceInfo = OCMPartialMock(self.cleverTapInstance.deviceInfo);
+    OCMStub([mockDeviceInfo pushStatus]).andReturn(nil);
+
+    NSDictionary *appFields = [self batchHeaderForTesting][@"af"];
+    XCTAssertNil(appFields[CLTAP_CONNECTED_TO_WIFI]);
+    XCTAssertNil(appFields[@"pushStatus"]);
+    XCTAssertNotEqualObjects(appFields[@"LIAMC"], @7);
+    [mockDeviceInfo stopMocking];
+}
+
+- (void)test_reservedAppFieldKeys_coverEveryKeyTheSdkWrites {
+    // Turn on everything that adds a key, so a new key that is not reserved fails here.
+    [self.cleverTapInstance enableDeviceNetworkInfoReporting:YES];
+    [self.cleverTapInstance setLibrary:@"UnitTest"];
+    [self.cleverTapInstance setUserSetLocation:CLLocationCoordinate2DMake(19.07, 72.87)];
+    id mockDeviceInfo = OCMPartialMock(self.cleverTapInstance.deviceInfo);
+    OCMStub([mockDeviceInfo carrier]).andReturn(@"Carrier");
+    OCMStub([mockDeviceInfo countryCode]).andReturn(@"IN");
+    OCMStub([mockDeviceInfo radio]).andReturn(@"LTE");
+    OCMStub([mockDeviceInfo wifiKnown]).andReturn(YES);
+    OCMStub([mockDeviceInfo metered]).andReturn(@NO);
+    OCMStub([mockDeviceInfo lowData]).andReturn(@NO);
+    OCMStub([mockDeviceInfo darkMode]).andReturn(@YES);
+    OCMStub([mockDeviceInfo textSize]).andReturn(@"xl");
+    OCMStub([mockDeviceInfo reduceMotion]).andReturn(@NO);
+    OCMStub([mockDeviceInfo boldText]).andReturn(@NO);
+    OCMStub([mockDeviceInfo pushStatus]).andReturn(@(UNAuthorizationStatusAuthorized));
+    OCMStub([mockDeviceInfo batteryLevelBand]).andReturn(@40);
+    OCMStub([mockDeviceInfo charging]).andReturn(@YES);
+
+    NSDictionary *appFields = [self batchHeaderForTesting][@"af"];
+    NSSet<NSString *> *reserved = [CleverTap reservedAppFieldKeys];
+    for (NSString *key in appFields) {
+        // Custom SDK versions registered by other tests in this run.
+        if ([key hasPrefix:@"CT_"]) continue;
+        XCTAssertTrue([reserved containsObject:key], @"%@ is written to af but is not in reservedAppFieldKeys", key);
+    }
+    // The stubs above took effect, so the check really saw the optional keys.
+    for (NSString *key in @[@"Carrier", @"cc", @"Radio", @"wifi", @"metered", @"lowData", @"pushStatus", @"batt", @"chg", @"lib", @"Latitude"]) {
+        XCTAssertNotNil(appFields[key], @"%@ should be in the populated af", key);
+    }
+    [mockDeviceInfo stopMocking];
+    [self.cleverTapInstance setLibrary:nil];
+    [self.cleverTapInstance setUserSetLocation:kCLLocationCoordinate2DInvalid];
+    [self.cleverTapInstance enableDeviceNetworkInfoReporting:NO];
 }
 
 #pragma mark - getUserLastVisitTs
