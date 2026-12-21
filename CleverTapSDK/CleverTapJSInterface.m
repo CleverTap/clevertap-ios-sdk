@@ -10,7 +10,6 @@
 
 #import "CleverTapBuildInfo.h"
 #import "CleverTap+PushPermission.h"
-#import "CTUIUtils.h"
 
 @interface CleverTapJSInterface (){}
 
@@ -42,15 +41,6 @@
     NSString *js = [NSString stringWithFormat:@"window.cleverTapIOSSDKVersion = %@;", WR_SDK_REVISION];
     WKUserScript *wkScript = [[WKUserScript alloc] initWithSource:js injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES];
     return wkScript;
-}
-
-- (WKUserScript *)textScaleScript {
-    NSString *js = [CleverTapJSInterface textScaleJS:[CTUIUtils ct_textScaleCompatibleWithTraitCollection:nil]];
-    return [[WKUserScript alloc] initWithSource:js injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES];
-}
-
-+ (NSString *)textScaleJS:(CGFloat)scale {
-    return [NSString stringWithFormat:@"window.cleverTapTextScale = %.2f;", scale];
 }
 
 - (void)userContentController:(nonnull WKUserContentController *)userContentController didReceiveScriptMessage:(nonnull WKScriptMessage *)message {

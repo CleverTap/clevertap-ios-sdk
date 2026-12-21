@@ -69,21 +69,6 @@
     XCTAssertTrue(script.isForMainFrameOnly);
 }
 
-#pragma mark - textScaleScript
-
-- (void)test_textScaleScript_setsScaleBeforePageScriptsInMainFrame {
-    WKUserScript *script = [self.jsInterface textScaleScript];
-    XCTAssertTrue([script.source hasPrefix:@"window.cleverTapTextScale = "], @"%@", script.source);
-    XCTAssertEqual(script.injectionTime, WKUserScriptInjectionTimeAtDocumentStart);
-    XCTAssertTrue(script.isForMainFrameOnly);
-}
-
-- (void)test_textScaleJS_writesTwoDecimals {
-    XCTAssertEqualObjects([CleverTapJSInterface textScaleJS:1.0], @"window.cleverTapTextScale = 1.00;");
-    XCTAssertEqualObjects([CleverTapJSInterface textScaleJS:1.2857], @"window.cleverTapTextScale = 1.29;");
-    XCTAssertEqualObjects([CleverTapJSInterface textScaleJS:2.0], @"window.cleverTapTextScale = 2.00;");
-}
-
 #pragma mark - triggerInAppAction: — nil / guard cases
 
 - (void)test_triggerInAppAction_nilActionJson_doesNotCrash {

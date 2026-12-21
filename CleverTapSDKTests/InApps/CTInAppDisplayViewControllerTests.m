@@ -114,17 +114,6 @@
 }
 @end
 
-// An HTML in-app whose text size the test can change while it is on screen.
-@interface CTInAppHTMLViewControllerTextSize : CTInAppHTMLViewController
-@property (nonatomic, strong) UITraitCollection *testTraits;
-@end
-
-@implementation CTInAppHTMLViewControllerTextSize
-- (UITraitCollection *)traitCollection {
-    return self.testTraits ?: [super traitCollection];
-}
-@end
-
 // Stands in for a PiP window on a screen the system rotates itself (a foldable's inner screen).
 @interface CTPiPWindowControllerOffMainScreen : CTPiPWindowController
 @end
@@ -297,57 +286,6 @@
     [self.viewController.view setNeedsLayout];
     [self.viewController.view layoutIfNeeded];
     XCTAssertEqual(minimum.constant, 0);
-}
-
-// Runs `js` in the page until `done` accepts its string result, or 10 seconds pass.
-- (NSString *)resultOfJS:(NSString *)js inWebView:(WKWebView *)webView until:(BOOL (^)(NSString *value))done {
-    __block NSString *last = nil;
-    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:10];
-    while ([deadline timeIntervalSinceNow] > 0) {
-        __block BOOL returned = NO;
-        [webView evaluateJavaScript:js completionHandler:^(id value, NSError *error) {
-            last = [value isKindOfClass:[NSString class]] ? value : nil;
-            returned = YES;
-        }];
-        while (!returned && [deadline timeIntervalSinceNow] > 0) {
-            [[NSRunLoop mainRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
-        }
-        if (last && done(last)) {
-            return last;
-        }
-        [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
-    }
-    return last;
-}
-
-- (void)testHTMLInAppPageReadsTheTextScaleAndHearsChanges {
-    NSString *html = @"<p id='p'>loaded</p><script>"
-                     @"document.getElementById('p').dataset.start = String(window.cleverTapTextScale);"
-                     @"window.addEventListener('cleverTapTextScaleChange', function () {"
-                     @"  document.getElementById('p').textContent = 'changed ' + window.cleverTapTextScale; });"
-                     @"</script>";
-    NSDictionary *inApp = @{ @"ti": @1, @"format": @"custom-html", @"d": @{ @"html": html },
-                             @"w": @{ @"pos": @"c", @"xp": @90, @"yp": @85, @"dk": @NO, @"sc": @YES } };
-    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
-    XCTAssertNil(notification.error);
-    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
-    CTInAppHTMLViewControllerTextSize *controller = [[CTInAppHTMLViewControllerTextSize alloc] initWithNotification:notification config:config];
-    [controller loadViewIfNeeded];
-    WKWebView *webView = (WKWebView *)[controller.view viewWithTag:188293];
-    XCTAssertTrue([webView isKindOfClass:[WKWebView class]]);
-
-    // The page's own script already sees the value, set before it ran.
-    CGFloat scale = round([CTUIUtils ct_textScaleCompatibleWithTraitCollection:nil] * 100) / 100;
-    NSString *start = [self resultOfJS:@"(document.getElementById('p') || {dataset: {}}).dataset.start || ''" inWebView:webView
-                                 until:^BOOL(NSString *value) { return value.length > 0; }];
-    XCTAssertEqualObjects(start, ([NSString stringWithFormat:@"%g", scale]));
-
-    // The user picks the largest text size while the in-app is showing.
-    controller.testTraits = [UITraitCollection traitCollectionWithPreferredContentSizeCategory:UIContentSizeCategoryAccessibilityExtraExtraExtraLarge];
-    [controller traitCollectionDidChange:[UITraitCollection traitCollectionWithPreferredContentSizeCategory:UIContentSizeCategoryLarge]];
-    NSString *changed = [self resultOfJS:@"document.getElementById('p').textContent" inWebView:webView
-                                   until:^BOOL(NSString *value) { return [value hasPrefix:@"changed"]; }];
-    XCTAssertEqualObjects(changed, @"changed 2");
 }
 
 - (void)testKeepFirstLineVisibleForgetsLabelsFromAnOldLayout {

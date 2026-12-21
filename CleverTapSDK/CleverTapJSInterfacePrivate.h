@@ -8,12 +8,4 @@
 
 - (WKUserScript *)versionScript;
 
-// Sets window.cleverTapTextScale before the page's own scripts run, from the app's
-// current text size.
-- (WKUserScript *)textScaleScript;
-
-// JavaScript that sets window.cleverTapTextScale: how much the system text size scales
-// text, 1 at the default size and at most 2. HTML in-apps opt in by reading it.
-+ (NSString *)textScaleJS:(CGFloat)scale;
-
 @end
