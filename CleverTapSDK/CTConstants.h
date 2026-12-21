@@ -165,7 +165,6 @@ static const NSTimeInterval kCTInboxRefreshMinInterval = 300.0;
 #define CLTAP_PE_VARIANTS_RESPONSE_KEY @"abVariantInfo"
 #define CLTAP_DISCARDED_EVENT_JSON_KEY @"d_e"
 #define CLTAP_INAPP_CLOSE_IV_WIDTH 40
-// Text that follows the system text size stops growing at this multiple of its default size (200%).
 #define CLTAP_MAX_TEXT_SCALE 2.0
 #define CLTAP_NOTIFICATION_ID_TAG @"wzrk_id"
 #define CLTAP_WZRK_ACCT_ID @"wzrk_acct_id"
