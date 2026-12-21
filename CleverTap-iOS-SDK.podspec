@@ -49,6 +49,7 @@ s.ios.public_header_files   = 'CleverTapSDK/CleverTap.h', 'CleverTapSDK/CleverTa
     'CleverTapSDK/CTDeviceInfo.h',
     'CleverTapSDK/CTDispatchQueueManager.h',
     'CleverTapSDK/Profile/CTProfileOperationType.h',
+    'CleverTapSDK/Profile/CTProfileOperationUtils.h',
     'CleverTapSDK/LiveActivities/CleverTap+LiveActivities.h',
     'CleverTapSDK/LiveActivities/CTLiveActivityDataQueue.h'
 s.tvos.deployment_target    = '15.0'
@@ -59,7 +60,8 @@ s.tvos.public_header_files  = 'CleverTapSDK/CleverTap.h', 'CleverTapSDK/CleverTa
     'CleverTapSDK/CTUIUtils.h',
     'CleverTapSDK/Validation/Core/CTValidationConfig.h',
     'CleverTapSDK/CleverTapInstanceConfigPrivate.h',
-    'CleverTapSDK/CTConstants.h'
+    'CleverTapSDK/CTConstants.h',
+    'CleverTapSDK/Profile/CTProfileOperationUtils.h'
 s.tvos.pod_target_xcconfig  = {
     'GCC_PREPROCESSOR_DEFINITIONS'       => '$(inherited) CLEVERTAP_NO_INAPP_SUPPORT=1',
     'SWIFT_ACTIVE_COMPILATION_CONDITIONS' => '$(inherited) CLEVERTAP_NO_INAPP_SUPPORT'

@@ -116,7 +116,6 @@ static NSArray *sslCertNames;
 #endif
 
 #import "CTValidationConfig.h"
-#import "CTDataFlattener.h"
 static const void *const kQueueKey = &kQueueKey;
 static const void *const kNotificationQueueKey = &kNotificationQueueKey;
 static NSMutableDictionary *auxiliarySdkVersions;
