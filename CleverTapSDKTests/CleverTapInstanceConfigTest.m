@@ -6,6 +6,7 @@
 //
 
 #import <XCTest/XCTest.h>
+#import <objc/runtime.h>
 #import "CleverTapInstanceConfig.h"
 #import "CleverTapInstanceConfigPrivate.h"
 
@@ -135,6 +136,65 @@
     CleverTapInstanceConfig *copy = [original copy];
     XCTAssertEqualObjects(copy.proxyDomain, @"proxy.example.com");
     XCTAssertEqualObjects(copy.spikyProxyDomain, @"spiky.example.com");
+}
+
+- (void)test_copy_nonDefault_preservesEncryptionInTransitEnabled {
+    CleverTapInstanceConfig *original = [[CleverTapInstanceConfig alloc] initWithAccountId:@"acc1" accountToken:@"tok1"];
+    original.encryptionInTransitEnabled = YES;
+    CleverTapInstanceConfig *copy = [original copy];
+    XCTAssertTrue(copy.encryptionInTransitEnabled);
+}
+
+// CleverTap runs on [config copy], so a property missing from copyWithZone: is silently
+// reset for custom instances. This sets every settable property and fails when a new one
+// is not copied.
+- (void)test_copy_nonDefault_preservesEverySettableProperty {
+    // Set by the SDK on the instance's own copy after it is made, not by the host.
+    NSSet *runtimeOnly = [NSSet setWithArray:@[@"isCreatedPostAppLaunched", @"wv_init"]];
+
+    CleverTapInstanceConfig *original = [[CleverTapInstanceConfig alloc] initWithAccountId:@"acc1" accountToken:@"tok1" accountRegion:@"eu1"];
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+
+    unsigned int count = 0;
+    objc_property_t *props = class_copyPropertyList([CleverTapInstanceConfig class], &count);
+    for (unsigned int i = 0; i < count; i++) {
+        NSString *name = @(property_getName(props[i]));
+        if ([runtimeOnly containsObject:name]) continue;
+        [names addObject:name];
+
+        char *readonly = property_copyAttributeValue(props[i], "R");
+        char *type = property_copyAttributeValue(props[i], "T");
+        NSString *typeString = @(type);
+        BOOL isReadonly = (readonly != NULL);
+        free(readonly);
+        free(type);
+        if (isReadonly) continue; // comes from the init arguments
+
+        // Give each property a value that differs from its default.
+        id current = [original valueForKey:name];
+        if ([typeString isEqualToString:@"B"] || [typeString isEqualToString:@"c"]) {
+            [original setValue:@(![current boolValue]) forKey:name];
+        } else if ([typeString isEqualToString:@"i"]) {
+            [original setValue:@([current intValue] + 1) forKey:name];
+        } else if ([typeString isEqualToString:@"@\"NSString\""]) {
+            [original setValue:@"copy-test.example.com" forKey:name];
+        } else if ([typeString isEqualToString:@"@\"NSArray\""]) {
+            [original setValue:@[@"Email"] forKey:name];
+        } else if ([typeString isEqualToString:@"@\"CTEncryptionManager\""]) {
+            // Replaced by setEncryptionLevel:, compared below as the same object.
+        } else {
+            XCTFail(@"Property %@ has type %@ that this test does not handle yet", name, typeString);
+        }
+    }
+    free(props);
+
+    CleverTapInstanceConfig *copy = [original copy];
+    for (NSString *name in names) {
+        id expected = [original valueForKey:name];
+        id actual = [copy valueForKey:name];
+        XCTAssertTrue(expected == actual || [expected isEqual:actual],
+                      @"copyWithZone: does not copy %@ (original %@, copy %@)", name, expected, actual);
+    }
 }
 
 #pragma mark - supportsSecureCoding

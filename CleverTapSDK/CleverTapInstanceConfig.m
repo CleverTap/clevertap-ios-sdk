@@ -209,6 +209,8 @@
     copy.cryptManager = self.cryptManager;
     copy.enableFileProtection = self.enableFileProtection;
     copy.handshakeDomain = self.handshakeDomain;
+    // CleverTap keeps this copy, so a missing field here is silently off at runtime.
+    copy.encryptionInTransitEnabled = self.encryptionInTransitEnabled;
     return copy;
 }
 
