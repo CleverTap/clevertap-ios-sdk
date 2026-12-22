@@ -168,6 +168,10 @@ static NSString *const kPage = @"<html><head><title>T</title></head><body><p>Hi<
                           ([NSString stringWithFormat:@"<HTML><HEAD>%@</HEAD></HTML>", tag]));
     XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<head lang=\"en\"><meta charset=\"utf-8\"></head>"],
                           ([NSString stringWithFormat:@"<head lang=\"en\">%@<meta charset=\"utf-8\"></head>", tag]));
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<head data-label=\"a > b\"><title>T</title></head>"],
+                          ([NSString stringWithFormat:@"<head data-label=\"a > b\">%@<title>T</title></head>", tag]));
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<html class='a > b'><body>Hi</body></html>"],
+                          ([NSString stringWithFormat:@"<html class='a > b'>%@<body>Hi</body></html>", tag]));
     XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<html><body><header>H</header></body></html>"],
                           ([NSString stringWithFormat:@"<html>%@<body><header>H</header></body></html>", tag]));
 }

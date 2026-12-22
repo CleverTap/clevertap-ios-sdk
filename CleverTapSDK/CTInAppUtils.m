@@ -188,8 +188,9 @@ static NSDictionary<NSNumber *, NSString *> *_inAppActionTypeTypeToStringMap;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         NSString *skipped = @"<!--[\\s\\S]*?(?:-->|$)|<script\\b[\\s\\S]*?(?:</script\\s*>|$)";
+        NSString *attributes = @"(?:\\s(?:[^<>\"']|\"[^\"]*\"|'[^']*')*)?>";
         NSMutableArray<NSRegularExpression *> *list = [NSMutableArray array];
-        for (NSString *tag in @[@"<head(?:\\s[^>]*)?>", @"<html(?:\\s[^>]*)?>", @"<!doctype[^>]*>"]) {
+        for (NSString *tag in @[[@"<head" stringByAppendingString:attributes], [@"<html" stringByAppendingString:attributes], @"<!doctype[^<>]*>"]) {
             NSString *pattern = [NSString stringWithFormat:@"%@|(%@)", skipped, tag];
             [list addObject:[NSRegularExpression regularExpressionWithPattern:pattern
                                                                       options:NSRegularExpressionCaseInsensitive
