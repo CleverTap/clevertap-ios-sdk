@@ -9,6 +9,7 @@ static id CTVarSnapshotValue(id value) {
     @try {
         return [CTVarCache ownedCopyOfValue:value];
     } @catch (NSException *e) {
+        CleverTapLogStaticDebug(@"Could not copy the default value of a variable: %@", e.reason);
         return value;
     }
 }
