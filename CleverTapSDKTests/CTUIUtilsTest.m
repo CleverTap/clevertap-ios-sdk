@@ -196,6 +196,34 @@
     XCTAssertNoThrow([CTUIUtils ct_applyScaledFontToLabel:nil forTextStyle:UIFontTextStyleBody]);
 }
 
+#pragma mark - ct_textScaleCompatibleWithTraitCollection:
+
+- (void)test_textScale_defaultSize_isOne {
+    CGFloat scale = [CTUIUtils ct_textScaleCompatibleWithTraitCollection:[self traitsForCategory:UIContentSizeCategoryLarge]];
+    XCTAssertEqualWithAccuracy(scale, 1.0, 0.001);
+}
+
+- (void)test_textScale_growsWithTextSizeAndStopsAtTwo {
+    CGFloat previous = 0;
+    for (UIContentSizeCategory category in [self allContentSizeCategories]) {
+        CGFloat scale = [CTUIUtils ct_textScaleCompatibleWithTraitCollection:[self traitsForCategory:category]];
+        XCTAssertGreaterThanOrEqual(scale, previous, @"%@", category);
+        XCTAssertLessThanOrEqual(scale, 2.001, @"%@", category);
+        previous = scale;
+    }
+    XCTAssertLessThan([CTUIUtils ct_textScaleCompatibleWithTraitCollection:[self traitsForCategory:UIContentSizeCategoryExtraSmall]], 1.0);
+    XCTAssertEqualWithAccuracy([CTUIUtils ct_textScaleCompatibleWithTraitCollection:[self traitsForCategory:UIContentSizeCategoryAccessibilityExtraExtraExtraLarge]], 2.0, 0.001);
+}
+
+- (void)test_textScale_matchesNativeBodyText {
+    UIFont *base = [UIFont systemFontOfSize:17];
+    for (UIContentSizeCategory category in [self allContentSizeCategories]) {
+        UITraitCollection *traits = [self traitsForCategory:category];
+        CGFloat native = [CTUIUtils ct_scaledFont:base forTextStyle:UIFontTextStyleBody compatibleWithTraitCollection:traits].pointSize / 17;
+        XCTAssertEqualWithAccuracy([CTUIUtils ct_textScaleCompatibleWithTraitCollection:traits], native, 0.001, @"%@", category);
+    }
+}
+
 #pragma mark - runningInsideAppExtension
 
 - (void)test_runningInsideAppExtension_returnsFalseInTestEnvironment {

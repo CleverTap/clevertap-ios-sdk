@@ -30,6 +30,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// `label.font` must still be at its default size, so call this once per label.
 + (void)ct_applyScaledFontToLabel:(UILabel * _Nullable)label forTextStyle:(UIFontTextStyle)textStyle;
 
++ (CGFloat)ct_textScaleCompatibleWithTraitCollection:(UITraitCollection * _Nullable)traitCollection;
+
 + (BOOL)runningInsideAppExtension;
 + (void)openURL:(NSURL *)ctaURL forModule:(NSString *)ctModule;
 

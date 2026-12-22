@@ -7,6 +7,8 @@
 //
 
 #import <XCTest/XCTest.h>
+#import <WebKit/WebKit.h>
+#import "CTConstants.h"
 #import "CTInAppDisplayViewControllerMock.h"
 #import "CTInAppNotificationDisplayDelegateMock.h"
 #import <OCMock/OCMock.h>
@@ -286,6 +288,53 @@
     [self.viewController.view setNeedsLayout];
     [self.viewController.view layoutIfNeeded];
     XCTAssertEqual(minimum.constant, 0);
+}
+
+- (NSString *)resultOfJS:(NSString *)js inWebView:(WKWebView *)webView until:(BOOL (^)(NSString *value))done {
+    __block NSString *last = nil;
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:10];
+    while ([deadline timeIntervalSinceNow] > 0) {
+        __block BOOL returned = NO;
+        [webView evaluateJavaScript:js completionHandler:^(id value, NSError *error) {
+            last = [value isKindOfClass:[NSString class]] ? value : nil;
+            returned = YES;
+        }];
+        while (!returned && [deadline timeIntervalSinceNow] > 0) {
+            [[NSRunLoop mainRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        }
+        if (last && done(last)) {
+            return last;
+        }
+        [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+    }
+    return last;
+}
+
+- (void)testHTMLInAppRemTextFollowsTheSystemTextSize {
+    NSString *html = @"<html><head><style>p{font-size:1rem}</style></head><body><p id='p'>Text</p></body></html>";
+    NSDictionary *inApp = @{ @"ti": @1, @"format": @"custom-html", @"d": @{ @"html": html },
+                             @"w": @{ @"pos": @"c", @"xp": @90, @"yp": @85, @"dk": @NO, @"sc": @YES } };
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
+    XCTAssertNil(notification.error);
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
+    CTInAppHTMLViewController *controller = [[CTInAppHTMLViewController alloc] initWithNotification:notification config:config];
+    [controller loadViewIfNeeded];
+    WKWebView *webView = (WKWebView *)[controller.view viewWithTag:188293];
+    XCTAssertTrue([webView isKindOfClass:[WKWebView class]]);
+
+    long percent = lround(MIN([CTUIUtils ct_textScaleCompatibleWithTraitCollection:nil], CLTAP_MAX_TEXT_SCALE) * 100.0);
+    NSString *js = @"document.getElementById('p') ? parseFloat(getComputedStyle(document.getElementById('p')).fontSize) + '|' + "
+                   @"getComputedStyle(document.documentElement).getPropertyValue('--ct-font-scale').trim() : ''";
+    NSString *result = [self resultOfJS:js inWebView:webView until:^BOOL(NSString *value) { return value.length > 0; }];
+    NSArray<NSString *> *parts = [result componentsSeparatedByString:@"|"];
+    XCTAssertEqual(parts.count, 2u, @"%@", result);
+    if (percent > 100) {
+        XCTAssertEqualWithAccuracy(parts.firstObject.doubleValue, 16.0 * percent / 100.0, 0.01, @"%@", result);
+        XCTAssertEqualWithAccuracy(parts.lastObject.doubleValue, percent / 100.0, 0.001, @"%@", result);
+    } else {
+        XCTAssertEqualWithAccuracy(parts.firstObject.doubleValue, 16.0, 0.01, @"%@", result);
+        XCTAssertEqualObjects(parts.lastObject, @"", @"%@", result);
+    }
 }
 
 - (void)testKeepFirstLineVisibleForgetsLabelsFromAnOldLayout {

@@ -133,4 +133,70 @@
     }
 }
 
+#pragma mark - htmlByAddingTextScale:toHTML:
+
+static NSString *const kPage = @"<html><head><title>T</title></head><body><p>Hi</p></body></html>";
+
+- (void)test_htmlByAddingTextScale_defaultOrSmallerSize_leavesPageAsIs {
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.0 toHTML:kPage], kPage);
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:0.82 toHTML:kPage], kPage);
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.004 toHTML:kPage], kPage);
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:NAN toHTML:kPage], kPage);
+}
+
+- (void)test_htmlByAddingTextScale_largerSize_addsTagRightAfterHead {
+    NSString *result = [CTInAppUtils htmlByAddingTextScale:1.5 toHTML:kPage];
+    XCTAssertEqualObjects(result, @"<html><head><style>:root{--ct-font-scale:1.5}html{font-size:150%}</style>"
+                                  @"<title>T</title></head><body><p>Hi</p></body></html>");
+}
+
+- (void)test_htmlByAddingTextScale_roundsToWholePercent {
+    NSString *result = [CTInAppUtils htmlByAddingTextScale:1.8235 toHTML:@"<head></head>"];
+    XCTAssertEqualObjects(result, @"<head><style>:root{--ct-font-scale:1.82}html{font-size:182%}</style></head>");
+}
+
+- (void)test_htmlByAddingTextScale_capsAtTwice {
+    NSString *capped = @"<head><style>:root{--ct-font-scale:2}html{font-size:200%}</style></head>";
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:2.0 toHTML:@"<head></head>"], capped);
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:2.5 toHTML:@"<head></head>"], capped);
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:4.0 toHTML:@"<head></head>"], capped);
+}
+
+- (void)test_htmlByAddingTextScale_matchesAnyHeadTagButNotHeader {
+    NSString *tag = @"<style>:root{--ct-font-scale:1.5}html{font-size:150%}</style>";
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<HTML><HEAD></HEAD></HTML>"],
+                          ([NSString stringWithFormat:@"<HTML><HEAD>%@</HEAD></HTML>", tag]));
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<head lang=\"en\"><meta charset=\"utf-8\"></head>"],
+                          ([NSString stringWithFormat:@"<head lang=\"en\">%@<meta charset=\"utf-8\"></head>", tag]));
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<html><body><header>H</header></body></html>"],
+                          ([NSString stringWithFormat:@"<html>%@<body><header>H</header></body></html>", tag]));
+}
+
+- (void)test_htmlByAddingTextScale_onlyFirstHead {
+    NSString *result = [CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<head></head><head></head>"];
+    XCTAssertEqual([result componentsSeparatedByString:@"<style>"].count, 2u);
+    XCTAssertTrue([result hasPrefix:@"<head><style>"]);
+}
+
+- (void)test_htmlByAddingTextScale_noHead_addsTagAfterHtml {
+    NSString *result = [CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<!doctype html><html lang=\"en\"><body>Hi</body></html>"];
+    XCTAssertEqualObjects(result, @"<!doctype html><html lang=\"en\"><style>:root{--ct-font-scale:1.5}html{font-size:150%}</style>"
+                                  @"<body>Hi</body></html>");
+}
+
+- (void)test_htmlByAddingTextScale_onlyDoctype_addsTagAfterDoctype {
+    NSString *result = [CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"\n<!DOCTYPE html><p>Hi</p>"];
+    XCTAssertEqualObjects(result, @"\n<!DOCTYPE html><style>:root{--ct-font-scale:1.5}html{font-size:150%}</style><p>Hi</p>");
+}
+
+- (void)test_htmlByAddingTextScale_noTags_addsTagAtStart {
+    NSString *result = [CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<p>Hi</p>"];
+    XCTAssertEqualObjects(result, @"<style>:root{--ct-font-scale:1.5}html{font-size:150%}</style><p>Hi</p>");
+}
+
+- (void)test_htmlByAddingTextScale_emptyOrNilHTML {
+    XCTAssertNil([CTInAppUtils htmlByAddingTextScale:2.0 toHTML:nil]);
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:2.0 toHTML:@""], @"");
+}
+
 @end

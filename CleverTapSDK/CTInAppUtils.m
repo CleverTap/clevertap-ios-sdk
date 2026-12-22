@@ -156,4 +156,28 @@ static NSDictionary<NSNumber *, NSString *> *_inAppActionTypeTypeToStringMap;
     return mutableParams;
 }
 
++ (NSString *)htmlByAddingTextScale:(CGFloat)scale toHTML:(NSString *)html {
+    if (html.length == 0 || isnan(scale)) {
+        return html;
+    }
+    long percent = lround(MIN(scale, CLTAP_MAX_TEXT_SCALE) * 100.0);
+    if (percent <= 100) {
+        return html;
+    }
+    NSString *styleTag = [NSString stringWithFormat:@"<style>:root{--ct-font-scale:%g}html{font-size:%ld%%}</style>",
+                          percent / 100.0, percent];
+    NSArray<NSString *> *patterns = @[@"<head(\\s[^>]*)?>", @"<html(\\s[^>]*)?>", @"^\\s*<!doctype[^>]*>"];
+    for (NSString *pattern in patterns) {
+        NSRegularExpression *regex = [NSRegularExpression regularExpressionWithPattern:pattern
+                                                                               options:NSRegularExpressionCaseInsensitive
+                                                                                 error:nil];
+        NSRange match = [regex rangeOfFirstMatchInString:html options:0 range:NSMakeRange(0, html.length)];
+        if (match.location != NSNotFound) {
+            NSUInteger end = NSMaxRange(match);
+            return [NSString stringWithFormat:@"%@%@%@", [html substringToIndex:end], styleTag, [html substringFromIndex:end]];
+        }
+    }
+    return [styleTag stringByAppendingString:html];
+}
+
 @end
