@@ -247,6 +247,19 @@
     }
 }
 
+- (void)testCoverLandscapeKeepsItsGapsWhenThereIsRoom {
+    CTInAppDisplayViewController *controller = [self laidOutController:[CTCoverViewControllerPhoneLandscape class]
+                                                                  json:[self inAppOfType:@"cover" title:@"Sale" buttonTexts:@[ @"Shop" ]]
+                                                                  size:CGSizeMake(874, 402)];
+    UILabel *title = [controller valueForKey:@"titleLabel"];
+    UILabel *body = [controller valueForKey:@"bodyLabel"];
+    UIView *buttons = ((UIButton *)[controller valueForKey:@"firstButton"]).superview;
+    XCTAssertEqual(body.superview, title.superview);
+    XCTAssertEqual(buttons.superview, title.superview);
+    XCTAssertEqualWithAccuracy(CGRectGetMinY(body.frame) - CGRectGetMaxY(title.frame), 30, 0.5);
+    XCTAssertEqualWithAccuracy(CGRectGetHeight(title.superview.bounds) - CGRectGetMaxY(buttons.frame), 60, 0.5);
+}
+
 - (UILabel *)labelInViewController:(NSString *)text {
     UIView *root = self.viewController.view;
     UILabel *label = [[UILabel alloc] init];

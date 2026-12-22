@@ -189,6 +189,29 @@ static NSString *const kPage = @"<html><head><title>T</title></head><body><p>Hi<
     XCTAssertEqualObjects(result, @"\n<!DOCTYPE html><style>:root{--ct-font-scale:1.5}html{font-size:150%}</style><p>Hi</p>");
 }
 
+- (void)test_htmlByAddingTextScale_skipsHeadInCommentsAndScripts {
+    NSString *tag = @"<style>:root{--ct-font-scale:1.5}html{font-size:150%}</style>";
+    NSString *commented = @"<!-- copied from <head> --><html><head></head></html>";
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:commented],
+                          ([NSString stringWithFormat:@"<!-- copied from <head> --><html><head>%@</head></html>", tag]));
+    NSString *scripted = @"<script>var s = '<head><html>';</script><html><head></head></html>";
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:scripted],
+                          ([NSString stringWithFormat:@"<script>var s = '<head><html>';</script><html><head>%@</head></html>", tag]));
+}
+
+- (void)test_htmlByAddingTextScale_commentOrBOMBeforeDoctype_addsTagAfterDoctype {
+    NSString *tag = @"<style>:root{--ct-font-scale:1.5}html{font-size:150%}</style>";
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<!-- built --><!DOCTYPE html><p>Hi</p>"],
+                          ([NSString stringWithFormat:@"<!-- built --><!DOCTYPE html>%@<p>Hi</p>", tag]));
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"﻿<!doctype html><p>Hi</p>"],
+                          ([NSString stringWithFormat:@"﻿<!doctype html>%@<p>Hi</p>", tag]));
+}
+
+- (void)test_htmlByAddingTextScale_unclosedCommentHidesEverything_addsTagAtStart {
+    XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<!-- <head><p>Hi</p>"],
+                          @"<style>:root{--ct-font-scale:1.5}html{font-size:150%}</style><!-- <head><p>Hi</p>");
+}
+
 - (void)test_htmlByAddingTextScale_noTags_addsTagAtStart {
     NSString *result = [CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<p>Hi</p>"];
     XCTAssertEqualObjects(result, @"<style>:root{--ct-font-scale:1.5}html{font-size:150%}</style><p>Hi</p>");
