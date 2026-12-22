@@ -286,6 +286,27 @@
     XCTAssertEqualObjects([group objectForKey:@"count"], @3);
 }
 
+// Defining a.b.c after the fetch refreshes every parent, not just a, so a.b listeners are notified too.
+- (void)testDefineNestedVariableAfterFetchNotifiesEveryParent {
+    CTVar *a = [self.variables define:@"a" with:@{ @"b": @{ @"x": @1 } } kind:CT_KIND_DICTIONARY];
+    CTVar *ab = [self.variables define:@"a.b" with:@{ @"x": @1 } kind:CT_KIND_DICTIONARY];
+    [self.variables handleVariablesResponse:@{}];
+    __block int aCalls = 0;
+    __block int abCalls = 0;
+    [a onValueChanged:^{ aCalls++; }];
+    [ab onValueChanged:^{ abCalls++; }];
+    // onValueChanged fires once on add after the fetch, so count from here.
+    aCalls = 0;
+    abCalls = 0;
+
+    [self.variables define:@"a.b.c" with:@3 kind:CT_KIND_INT];
+
+    XCTAssertEqual(aCalls, 1);
+    XCTAssertEqual(abCalls, 1);
+    XCTAssertEqualObjects(ab.value, (@{ @"x": @1, @"c": @3 }));
+    XCTAssertEqualObjects(a.value, (@{ @"b": @{ @"x": @1, @"c": @3 } }));
+}
+
 // A caller changing a returned value must not change the cache.
 - (void)testChangingReturnedValueDoesNotChangeCache {
     CTVar *group = [self.variables define:@"group" with:@{ @"title": @"hello" } kind:CT_KIND_DICTIONARY];
