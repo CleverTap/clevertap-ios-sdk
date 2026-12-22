@@ -19,6 +19,21 @@
 @property (nonatomic, readonly) BOOL darkenScreen;
 @property (nonatomic, readonly) BOOL tapOutsideDismiss;
 @property (nonatomic, readonly) BOOL swipeToDismiss;
+/*!
+ @abstract Whether the creative lays itself out across the safe areas.
+
+ @discussion Sent at the root of the payload as `includeSafeAreas`. NO, the
+ default when the key is absent, means the creative's elements must be kept
+ clear of the system UI: a creative that fills the screen has its content layer
+ moved below the top inset when something would otherwise sit under the status
+ bar. YES means the creative is already drawn for the whole screen, system UI
+ included, and is rendered exactly as it is.
+
+ Only a creative that fills the screen and carries an advanced-builder content
+ layer acts on this. A header, a footer and a card are sized and placed by the
+ SDK, never reach into the system UI, and ignore the key.
+ */
+@property (nonatomic, readonly) BOOL includeSafeAreas;
 @property (nonatomic, readonly) int maxPerSession;
 @property (nonatomic, readonly) int totalLifetimeCount;
 @property (nonatomic, readonly) int totalDailyCount;

@@ -308,6 +308,7 @@ typedef enum {
                     "var s=document.documentElement.style;"
                     "s.setProperty('--ct-safe-area-inset-top','%.0fpx');"
                     "s.setProperty('--ct-inapp-fullscreen','%d');"
+                    "s.setProperty('--ct-include-safe-areas','%d');"
                     "s.setProperty('--ct-view-w','%.0f');"
                     "s.setProperty('--ct-view-h','%.0f');"
                     // Every push is a fresh chance to settle: drop a chain
@@ -358,7 +359,15 @@ typedef enum {
                     // exactly as the creative drew it. This is decided before
                     // the settle guard below, so a document that can never need
                     // the treatment never schedules any work at all.
-                    "if(!(t>0&&ec&&g('--ct-inapp-fullscreen')===1)){"
+                    //
+                    // includeSafeAreas is read here rather than natively so it
+                    // sits beside the full-screen test it qualifies. A creative
+                    // that says it lays itself out across the safe areas is left
+                    // exactly as it is, and because this gate already requires
+                    // the creative to fill the screen, the key changes nothing
+                    // for a header, a footer or a card.
+                    "if(!(t>0&&ec&&g('--ct-inapp-fullscreen')===1&&"
+                    "g('--ct-include-safe-areas')!==1)){"
                     "de.removeAttribute('data-ct-safe-area');return;}"
                     // A rotation changes the inset before WebKit has relaid the
                     // document out at the new width, so a run here can see the
@@ -409,6 +418,7 @@ typedef enum {
                     "}catch(e){}})()",
                     insets.top,
                     ownsScreen ? 1 : 0,
+                    self.notification.includeSafeAreas ? 1 : 0,
                     webView.bounds.size.width, webView.bounds.size.height,
                     kCTCreativeElementsContainerId,
                     kCTCreativeElementsContainerId,
