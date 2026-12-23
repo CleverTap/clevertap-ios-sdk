@@ -11,6 +11,10 @@ This guide covers everything you need to integrate the feature.
 > sample app in this repo. The snippets below use the same `FoodOrderActivityAttributes` type, so
 > you can cross‑reference them directly against the sample.
 
+> 📡 **Broadcast:** to update many phones with one push, such as a live match score, see
+> [Broadcast Live Activities](LiveActivityBroadcast.md). It uses the same setup and APIs as this
+> guide.
+
 ---
 
 ## Table of contents
@@ -28,6 +32,7 @@ This guide covers everything you need to integrate the feature.
 11. [Multi‑instance (multiple CleverTap accounts)](#multiinstance-multiple-clevertap-accounts)
 12. [onUserLogin behaviour](#onuserlogin-behaviour)
 13. [Platform limitations](#platform-limitations)
+14. [Broadcast Live Activities (iOS 18+)](LiveActivityBroadcast.md)
 
 ---
 
