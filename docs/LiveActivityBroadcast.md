@@ -27,10 +27,8 @@ Broadcast uses the same setup and the same SDK APIs. This page covers only what 
 4. [Step 2 - Build the widget](#step-2---build-the-widget)
 5. [Step 3 - Register push-to-start](#step-3---register-push-to-start)
 6. [Step 4 - Record impressions and clicks](#step-4---record-impressions-and-clicks)
-7. [What the SDK sends for a broadcast activity](#what-the-sdk-sends-for-a-broadcast-activity)
-8. [Payloads your app receives](#payloads-your-app-receives)
-9. [Try it in SwiftStarter](#try-it-in-swiftstarter)
-10. [Troubleshooting](#troubleshooting)
+7. [Try it in SwiftStarter](#try-it-in-swiftstarter)
+8. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -314,109 +312,6 @@ does this for both cold and warm launches.
 
 ---
 
-## What the SDK sends for a broadcast activity
-
-The SDK does not know whether an activity is 1:1 or broadcast. It treats both the same way. What
-changes is which tokens iOS hands it.
-
-| What | Sent for a broadcast activity? | Why |
-|------|------|------|
-| `pts` register (push-to-start token) | Yes | Same as 1:1. This is how the START reaches the device. |
-| `Live Activity` → `Started` | Yes | Sent once when the activity is active, or when it gets an update token. |
-| `Live Activity` → `Updated` | Only while the app is running | The SDK sees content changes from inside your app's process. A channel update redraws the widget, but the SDK sees it only if your app is running. The same is true for 1:1 activities. |
-| `Live Activity` → `Ended` / `Dismissed` | Yes | Same as 1:1, including the `Dismissed` check on the next launch. |
-| `la` register (update token) | Only if iOS gives the activity an update token | The SDK sends whatever token `pushTokenUpdates` delivers. It sends nothing when there is no token. |
-| `la` unregister | Yes, on end and dismiss | Sent even if no update token was ever registered. |
-| `Notification Viewed` / `Notification Clicked` | Yes, when your app calls the APIs | Same as 1:1. |
-
-The `wzrk` in each event is the same as for a 1:1 activity (see
-[The `wzrk` attribution object](LiveActivity.md#the-wzrk-attribution-object)), plus
-`wzrk_channelId` when the attributes carry it.
-
----
-
-## Payloads your app receives
-
-CleverTap sends your campaign's content to the device inside `aps` and adds its own fields:
-
-- a `wzrk` object in `attributes` at start
-- `wzrk_milestoneId` and `wzrk_pid` in `content-state` on every push
-- `input-push-channel` on a broadcast START, so iOS subscribes the new activity to the channel
-
-The examples below leave out the `content-state` fields that CleverTap adds.
-
-### Start (push-to-start, from CleverTap)
-
-```jsonc
-{
-  "aps": {
-    "event": "start",
-    "attributes-type": "FootballMatchActivityAttributes",
-    "attributes": {
-      "homeTeam": "Spain",
-      "awayTeam": "Argentina",
-      "homeShort": "ESP",
-      "awayShort": "ARG",
-      "competition": "World Cup 2026 Final",
-      "matchId": "wc26-final",
-      "wzrk": {
-        "wzrk_activityId": "wc26-final-1",
-        "wzrk_id": "1784798893_20260916",
-        "wzrk_acct_id": "YOUR-ACCOUNT-ID",
-        "W$rnv": true
-      }
-    },
-    "content-state": {
-      "homeScore": 0, "awayScore": 0, "minute": 0, "period": "1H",
-      "lastEvent": "Kick off"
-    },
-    "relevance-score": 90.0,
-    // Added by CleverTap. Apple's key that subscribes the new activity to the channel (iOS 18+).
-    "input-push-channel": "<base64 channel id>",
-    "alert": { "title": "ESP vs ARG", "body": "World Cup final, kick off!" }
-  }
-}
-```
-
-### Update and end (sent to the channel)
-
-```json
-{
-  "aps": {
-    "timestamp": 1798039380,
-    "event": "update",
-    "content-state": {
-      "homeScore": 1, "awayScore": 0, "minute": 21, "period": "1H",
-      "lastEvent": "Goal! ESP 21"
-    },
-    "alert": { "title": "GOAL", "body": "ESP 1 - 0 ARG" }
-  }
-}
-```
-
-```json
-{
-  "aps": {
-    "timestamp": 1798044600,
-    "event": "end",
-    "content-state": {
-      "homeScore": 2, "awayScore": 1, "minute": 90, "period": "FT",
-      "lastEvent": "Full time"
-    },
-    "alert": { "title": "Full time", "body": "ESP 2 - 1 ARG" }
-  }
-}
-```
-
-- Set `timestamp` to the current time in seconds since 1970 on every send.
-- Send every non-optional `ContentState` field on every update and end: `homeScore`,
-  `awayScore`, `minute` and `period` here. A missing field makes the decode fail, the same way a
-  wrong type breaks the start in the main guide.
-- Apple says APNs may reorder pushes sent on the same channel, so do not rely on the order of two
-  updates sent close together.
-
----
-
 ## Try it in SwiftStarter
 
 Both options need a real device on iOS 18 or later. Open the app, then tap **Live Activities** on
@@ -436,10 +331,12 @@ needed.
    Without it, you still get the impression and click events.
 4. In the app, paste the id into **Channel ID (base64) from Push Console** and tap
    **⚽️ Follow match**. A 0 - 0 card appears on the Lock Screen.
-5. In the console, send a Live Activity push on that channel with the update payload above. Use
-   the current time for `timestamp`. The card updates.
+5. In the console, send a Live Activity push on that channel with `event` set to `update` and a
+   `content-state` that has `homeScore`, `awayScore`, `minute` and `period`. Use the current time
+   for `timestamp`. The card updates.
 6. Tap the card to record a click.
-7. End the match with **🏁 End** on the match row, or send the end payload on the channel.
+7. End the match with **🏁 End** on the match row, or send a push with `event` set to `end` on
+   the channel.
 
 **Follow match** starts the activity itself and joins the channel:
 
@@ -461,8 +358,8 @@ Nothing can update that card remotely.
 2. Run the app once so the SDK sends the football push-to-start token. Tap
    **📲 Show Football Push-to-Start Token** to see it.
 3. From your Live Activity campaign, send a broadcast START for `FootballMatchActivityAttributes`
-   with the attributes and content-state in [Payloads your app receives](#payloads-your-app-receives).
-   Then send updates and an end. Wait for the card to show before you send the first update.
+   with the attributes and content-state from [Step 1](#step-1---define-the-attributes). Then send
+   updates and an end. Wait for the card to show before you send the first update.
 4. Set `CleverTap.setDebugLevel(CleverTapLogLevel.debug.rawValue)` and watch the Xcode console for
    lines like these:
 
