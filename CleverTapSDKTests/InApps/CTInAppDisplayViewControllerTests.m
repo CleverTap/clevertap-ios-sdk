@@ -7,6 +7,8 @@
 //
 
 #import <XCTest/XCTest.h>
+#import <WebKit/WebKit.h>
+#import "CTConstants.h"
 #import "CTInAppDisplayViewControllerMock.h"
 #import "CTInAppNotificationDisplayDelegateMock.h"
 #import <OCMock/OCMock.h>
@@ -14,6 +16,10 @@
 #import "CTPiPContainerView.h"
 #import "CTPiPWindowController.h"
 #import "CTInAppHTMLViewController.h"
+#import "CTInAppUtils.h"
+#import "CTCoverViewController.h"
+#import "CTInterstitialViewController.h"
+#import "CTHalfInterstitialViewController.h"
 
 // Implemented in CTPiPPayloadModel.m, not declared in its header.
 @interface CTPiPConfigModel (PiPTests)
@@ -40,6 +46,48 @@
 + (CGFloat)closeButtonX:(CGFloat)x width:(CGFloat)width containerWidth:(CGFloat)containerWidth leadingInset:(CGFloat)leadingInset trailingInset:(CGFloat)trailingInset;
 + (CGFloat)fixedWidth:(CGFloat)width cappedToAvailableWidth:(CGFloat)availableWidth;
 + (BOOL)topSafeAreaIsMostlyOutsideStatusBar:(CGFloat)topInset statusBarHeight:(CGFloat)statusBarHeight;
+@end
+
+@interface CTInAppDisplayViewController (TextScalingTests)
+- (UIButton *)setupViewForButton:(UIButton *)buttonView withData:(CTNotificationButton *)button withIndex:(NSInteger)index;
+- (void)keepFirstLineVisibleInLabel:(UILabel *)label;
+@end
+
+// These load the iPhone landscape xib whatever the simulator's orientation is.
+@interface CTCoverViewControllerPhoneLandscape : CTCoverViewController
+@end
+
+@implementation CTCoverViewControllerPhoneLandscape
+- (void)loadView {
+    [[CTInAppUtils bundle] loadNibNamed:@"CTCoverViewController~iphoneland" owner:self options:nil];
+}
+- (BOOL)deviceOrientationIsLandscape {
+    return YES;
+}
+@end
+
+@interface CTInterstitialViewControllerPhoneLandscape : CTInterstitialViewController
+@end
+
+@implementation CTInterstitialViewControllerPhoneLandscape
+- (void)loadView {
+    [[CTInAppUtils bundle] loadNibNamed:@"CTInterstitialViewController~iphoneland" owner:self options:nil];
+}
+- (BOOL)deviceOrientationIsLandscape {
+    return YES;
+}
+@end
+
+@interface CTHalfInterstitialViewControllerPhoneLandscape : CTHalfInterstitialViewController
+@end
+
+@implementation CTHalfInterstitialViewControllerPhoneLandscape
+- (void)loadView {
+    [[CTInAppUtils bundle] loadNibNamed:@"CTHalfInterstitialViewController~iphoneland" owner:self options:nil];
+}
+- (BOOL)deviceOrientationIsLandscape {
+    return YES;
+}
 @end
 
 @interface CTInAppHTMLViewController (TransitionTests)
@@ -119,6 +167,199 @@
     self.viewController = nil;
 
     [super tearDown];
+}
+
+#pragma mark Button text scaling Tests
+
+- (void)testSetupViewForButtonTruncatesWithoutShrinking {
+    CTNotificationButton *data = [[CTNotificationButton alloc] initWithJSON:@{ @"text": @"A very long button title that will not fit" }];
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.titleLabel.font = [UIFont systemFontOfSize:22];
+
+    [self.viewController setupViewForButton:button withData:data withIndex:0];
+
+    XCTAssertFalse(button.titleLabel.adjustsFontSizeToFitWidth);
+    XCTAssertEqual(button.titleLabel.lineBreakMode, NSLineBreakByTruncatingTail);
+    XCTAssertTrue(button.titleLabel.adjustsFontForContentSizeCategory);
+    XCTAssertLessThanOrEqual(button.titleLabel.font.pointSize, 44.01);
+}
+
+- (NSDictionary *)inAppOfType:(NSString *)type title:(NSString *)title buttonTexts:(NSArray<NSString *> *)buttonTexts {
+    NSMutableArray *buttons = [NSMutableArray array];
+    for (NSString *text in buttonTexts) {
+        [buttons addObject:@{ @"text": text, @"color": @"#FFFFFF", @"bg": @"#1E88E5" }];
+    }
+    return @{ @"ti": @1, @"type": type, @"bg": @"#FFFFFF",
+              @"title": @{ @"text": title, @"color": @"#000000" },
+              @"message": @{ @"text": @"Get up to 60% off on jackets, boots and sweaters. The sale runs all week.", @"color": @"#333333" },
+              @"buttons": buttons };
+}
+
+- (CTInAppDisplayViewController *)laidOutController:(Class)cls json:(NSDictionary *)json size:(CGSize)size {
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:json];
+    CTInAppDisplayViewController *controller = [[cls alloc] initWithNotification:notification];
+    controller.view.frame = CGRectMake(0, 0, size.width, size.height);
+    [controller.view layoutIfNeeded];
+    return controller;
+}
+
+- (void)testLandscapeButtonsKeepAGapWhenTitlesAreTooWide {
+    // Text wider than half the row used to push the second button over the first.
+    NSString *wide = @"Shop the whole winter collection before it is gone";
+    NSDictionary *cases = @{ @"interstitial": [CTInterstitialViewControllerPhoneLandscape class],
+                             @"half-interstitial": [CTHalfInterstitialViewControllerPhoneLandscape class] };
+    for (NSString *type in cases) {
+        CTInAppDisplayViewController *controller = [self laidOutController:cases[type]
+                                                                      json:[self inAppOfType:type title:@"Title" buttonTexts:@[ wide, wide ]]
+                                                                      size:CGSizeMake(874, 402)];
+        UIButton *first = [controller valueForKey:@"firstButton"];
+        UIButton *second = [controller valueForKey:@"secondButton"];
+        CGRect firstFrame = [first convertRect:first.bounds toView:controller.view];
+        CGRect secondFrame = [second convertRect:second.bounds toView:controller.view];
+        XCTAssertGreaterThanOrEqual(CGRectGetMinX(secondFrame) - CGRectGetMaxX(firstFrame), 9.5, @"%@", type);
+    }
+}
+
+- (void)testLandscapeSingleButtonStillFillsTheRow {
+    NSDictionary *cases = @{ @"interstitial": [CTInterstitialViewControllerPhoneLandscape class],
+                             @"half-interstitial": [CTHalfInterstitialViewControllerPhoneLandscape class] };
+    for (NSString *type in cases) {
+        CTInAppDisplayViewController *controller = [self laidOutController:cases[type]
+                                                                      json:[self inAppOfType:type title:@"Title" buttonTexts:@[ @"Shop the sale" ]]
+                                                                      size:CGSizeMake(874, 402)];
+        UIButton *first = [controller valueForKey:@"firstButton"];
+        UIView *row = [controller valueForKey:@"buttonsContainer"];
+        XCTAssertGreaterThan(row.bounds.size.width, 0, @"%@", type);
+        XCTAssertEqualWithAccuracy(first.frame.size.width, row.bounds.size.width, 0.5, @"%@", type);
+    }
+}
+
+- (void)testCoverLandscapeKeepsOneMessageLineUnderALongTitle {
+    // On a short landscape screen a 2 line title used to leave the message a sliver
+    // cut through the middle of its first line.
+    NSString *longTitle = @"Your winter sale is now live in every single store near you, all week long";
+    CTInAppDisplayViewController *controller = [self laidOutController:[CTCoverViewControllerPhoneLandscape class]
+                                                                  json:[self inAppOfType:@"cover" title:longTitle buttonTexts:@[ @"Shop", @"Later" ]]
+                                                                  size:CGSizeMake(874, 300)];
+    for (NSString *key in @[ @"titleLabel", @"bodyLabel" ]) {
+        UILabel *label = [controller valueForKey:key];
+        XCTAssertGreaterThanOrEqual(label.frame.size.height, ceil(label.font.lineHeight) - 0.01, @"%@", key);
+    }
+}
+
+- (void)testCoverLandscapeKeepsItsGapsWhenThereIsRoom {
+    CTInAppDisplayViewController *controller = [self laidOutController:[CTCoverViewControllerPhoneLandscape class]
+                                                                  json:[self inAppOfType:@"cover" title:@"Sale" buttonTexts:@[ @"Shop" ]]
+                                                                  size:CGSizeMake(874, 402)];
+    UILabel *title = [controller valueForKey:@"titleLabel"];
+    UILabel *body = [controller valueForKey:@"bodyLabel"];
+    UIView *buttons = ((UIButton *)[controller valueForKey:@"firstButton"]).superview;
+    XCTAssertEqual(body.superview, title.superview);
+    XCTAssertEqual(buttons.superview, title.superview);
+    XCTAssertEqualWithAccuracy(CGRectGetMinY(body.frame) - CGRectGetMaxY(title.frame), 30, 0.5);
+    XCTAssertEqualWithAccuracy(CGRectGetHeight(title.superview.bounds) - CGRectGetMaxY(buttons.frame), 60, 0.5);
+}
+
+- (UILabel *)labelInViewController:(NSString *)text {
+    UIView *root = self.viewController.view;
+    UILabel *label = [[UILabel alloc] init];
+    label.translatesAutoresizingMaskIntoConstraints = NO;
+    label.font = [UIFont systemFontOfSize:20];
+    label.text = text;
+    [root addSubview:label];
+    [NSLayoutConstraint activateConstraints:@[ [label.topAnchor constraintEqualToAnchor:root.topAnchor],
+                                               [label.leadingAnchor constraintEqualToAnchor:root.leadingAnchor],
+                                               [label.trailingAnchor constraintEqualToAnchor:root.trailingAnchor] ]];
+    return label;
+}
+
+- (NSLayoutConstraint *)firstLineConstraintOfLabel:(UILabel *)label {
+    for (NSLayoutConstraint *constraint in label.constraints) {
+        if (constraint.firstItem == label && constraint.firstAttribute == NSLayoutAttributeHeight &&
+            constraint.relation == NSLayoutRelationGreaterThanOrEqual) {
+            return constraint;
+        }
+    }
+    return nil;
+}
+
+- (void)testKeepFirstLineVisibleFollowsTextSizeAndIgnoresEmptyLabels {
+    UILabel *label = [self labelInViewController:@"Message"];
+    [self.viewController keepFirstLineVisibleInLabel:label];
+    NSLayoutConstraint *minimum = [self firstLineConstraintOfLabel:label];
+    XCTAssertNotNil(minimum);
+    XCTAssertEqual(minimum.priority, UILayoutPriorityRequired - 1);
+    XCTAssertEqualWithAccuracy(minimum.constant, ceil(label.font.lineHeight), 0.01);
+
+    // The text size changed while the in-app is on screen.
+    label.font = [UIFont systemFontOfSize:40];
+    [self.viewController.view setNeedsLayout];
+    [self.viewController.view layoutIfNeeded];
+    XCTAssertEqualWithAccuracy(minimum.constant, ceil(label.font.lineHeight), 0.01);
+
+    label.text = @"";
+    [self.viewController.view setNeedsLayout];
+    [self.viewController.view layoutIfNeeded];
+    XCTAssertEqual(minimum.constant, 0);
+}
+
+- (NSString *)resultOfJS:(NSString *)js inWebView:(WKWebView *)webView until:(BOOL (^)(NSString *value))done {
+    __block NSString *last = nil;
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:10];
+    while ([deadline timeIntervalSinceNow] > 0) {
+        __block BOOL returned = NO;
+        [webView evaluateJavaScript:js completionHandler:^(id value, NSError *error) {
+            last = [value isKindOfClass:[NSString class]] ? value : nil;
+            returned = YES;
+        }];
+        while (!returned && [deadline timeIntervalSinceNow] > 0) {
+            [[NSRunLoop mainRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        }
+        if (last && done(last)) {
+            return last;
+        }
+        [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+    }
+    return last;
+}
+
+- (void)testHTMLInAppRemTextFollowsTheSystemTextSize {
+    NSString *html = @"<html><head><style>p{font-size:1rem}</style></head><body><p id='p'>Text</p></body></html>";
+    NSDictionary *inApp = @{ @"ti": @1, @"format": @"custom-html", @"d": @{ @"html": html },
+                             @"w": @{ @"pos": @"c", @"xp": @90, @"yp": @85, @"dk": @NO, @"sc": @YES } };
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
+    XCTAssertNil(notification.error);
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
+    CTInAppHTMLViewController *controller = [[CTInAppHTMLViewController alloc] initWithNotification:notification config:config];
+    [controller loadViewIfNeeded];
+    WKWebView *webView = (WKWebView *)[controller.view viewWithTag:188293];
+    XCTAssertTrue([webView isKindOfClass:[WKWebView class]]);
+
+    long percent = lround(MIN([CTUIUtils ct_textScaleCompatibleWithTraitCollection:nil], CLTAP_MAX_TEXT_SCALE) * 100.0);
+    NSString *js = @"document.getElementById('p') ? parseFloat(getComputedStyle(document.getElementById('p')).fontSize) + '|' + "
+                   @"getComputedStyle(document.documentElement).getPropertyValue('--ct-font-scale').trim() : ''";
+    NSString *result = [self resultOfJS:js inWebView:webView until:^BOOL(NSString *value) { return value.length > 0; }];
+    NSArray<NSString *> *parts = [result componentsSeparatedByString:@"|"];
+    XCTAssertEqual(parts.count, 2u, @"%@", result);
+    if (percent > 100) {
+        XCTAssertEqualWithAccuracy(parts.firstObject.doubleValue, 16.0 * percent / 100.0, 0.01, @"%@", result);
+        XCTAssertEqualWithAccuracy(parts.lastObject.doubleValue, percent / 100.0, 0.001, @"%@", result);
+    } else {
+        XCTAssertEqualWithAccuracy(parts.firstObject.doubleValue, 16.0, 0.01, @"%@", result);
+        XCTAssertEqualObjects(parts.lastObject, @"", @"%@", result);
+    }
+}
+
+- (void)testKeepFirstLineVisibleForgetsLabelsFromAnOldLayout {
+    UILabel *oldLabel = [self labelInViewController:@"Old"];
+    [self.viewController keepFirstLineVisibleInLabel:oldLabel];
+    // A rotation loads the xib again and the old labels leave the view.
+    [oldLabel removeFromSuperview];
+    UILabel *newLabel = [self labelInViewController:@"New"];
+    [self.viewController keepFirstLineVisibleInLabel:newLabel];
+    NSArray<NSLayoutConstraint *> *tracked = [self.viewController valueForKey:@"firstLineConstraints"];
+    XCTAssertEqual(tracked.count, 1);
+    XCTAssertEqual(tracked.firstObject.firstItem, newLabel);
 }
 
 #pragma mark triggerInAppAction Tests

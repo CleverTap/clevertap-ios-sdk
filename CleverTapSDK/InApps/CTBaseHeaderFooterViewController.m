@@ -125,10 +125,7 @@ typedef enum {
         self.titleLabel.backgroundColor = [UIColor clearColor];
         self.titleLabel.textColor = [CTUIUtils ct_colorWithHexString:self.notification.titleColor];
         self.titleLabel.text = self.notification.title;
-        if (@available(iOS 11.0, *)) {
-            self.titleLabel.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleHeadline] scaledFontForFont:self.titleLabel.font];
-            self.titleLabel.adjustsFontForContentSizeCategory = YES;
-        }
+        [CTUIUtils ct_applyScaledFontToLabel:self.titleLabel forTextStyle:UIFontTextStyleHeadline];
     }
     
     if (self.notification.message) {
@@ -137,10 +134,7 @@ typedef enum {
         self.bodyLabel.textColor = [CTUIUtils ct_colorWithHexString:self.notification.messageColor];
         self.bodyLabel.numberOfLines = 0;
         self.bodyLabel.text = self.notification.message;
-        if (@available(iOS 11.0, *)) {
-            self.bodyLabel.font = [[UIFontMetrics defaultMetrics] scaledFontForFont:self.bodyLabel.font];
-            self.bodyLabel.adjustsFontForContentSizeCategory = YES;
-        }
+        [CTUIUtils ct_applyScaledFontToLabel:self.bodyLabel forTextStyle:UIFontTextStyleBody];
     }
 }
 

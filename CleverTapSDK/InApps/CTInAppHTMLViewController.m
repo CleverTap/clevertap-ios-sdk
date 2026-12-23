@@ -3,6 +3,7 @@
 #import "CTInAppDisplayViewControllerPrivate.h"
 #import "CleverTapJSInterfacePrivate.h"
 #import "CTUIUtils.h"
+#import "CTInAppUtils.h"
 #import "CTDismissButton.h"
 
 typedef enum {
@@ -142,7 +143,9 @@ typedef enum {
         [webView loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:self.notification.url]]];
         webView.navigationDelegate = nil;
     } else{
-        [webView loadHTMLString:self.notification.html baseURL:nil];
+        CGFloat textScale = [CTUIUtils ct_textScaleCompatibleWithTraitCollection:nil];
+        NSString *html = [CTInAppUtils htmlByAddingTextScale:textScale toHTML:self.notification.html];
+        [webView loadHTMLString:html baseURL:nil];
     }
     
     if (self.notification.darkenScreen) {

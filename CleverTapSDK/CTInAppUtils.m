@@ -156,4 +156,49 @@ static NSDictionary<NSNumber *, NSString *> *_inAppActionTypeTypeToStringMap;
     return mutableParams;
 }
 
++ (NSString *)htmlByAddingTextScale:(CGFloat)scale toHTML:(NSString *)html {
+    if (html.length == 0 || isnan(scale)) {
+        return html;
+    }
+    long percent = lround(MIN(scale, CLTAP_MAX_TEXT_SCALE) * 100.0);
+    if (percent <= 100) {
+        return html;
+    }
+    NSString *styleTag = [NSString stringWithFormat:@"<style>:root{--ct-font-scale:%g}html{font-size:%ld%%}</style>",
+                          percent / 100.0, percent];
+    for (NSRegularExpression *regex in [self textScaleInsertionPoints]) {
+        __block NSUInteger end = NSNotFound;
+        [regex enumerateMatchesInString:html options:0 range:NSMakeRange(0, html.length)
+                             usingBlock:^(NSTextCheckingResult *result, NSMatchingFlags flags, BOOL *stop) {
+            NSRange tag = [result rangeAtIndex:1];
+            if (tag.location != NSNotFound) {
+                end = NSMaxRange(tag);
+                *stop = YES;
+            }
+        }];
+        if (end != NSNotFound) {
+            return [NSString stringWithFormat:@"%@%@%@", [html substringToIndex:end], styleTag, [html substringFromIndex:end]];
+        }
+    }
+    return [styleTag stringByAppendingString:html];
+}
+
++ (NSArray<NSRegularExpression *> *)textScaleInsertionPoints {
+    static NSArray<NSRegularExpression *> *regexes;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        NSString *skipped = @"<!--[\\s\\S]*?(?:-->|$)|<script\\b[\\s\\S]*?(?:</script\\s*>|$)";
+        NSString *attributes = @"(?:\\s(?:[^<>\"']|\"[^\"]*\"|'[^']*')*)?>";
+        NSMutableArray<NSRegularExpression *> *list = [NSMutableArray array];
+        for (NSString *tag in @[[@"<head" stringByAppendingString:attributes], [@"<html" stringByAppendingString:attributes], @"<!doctype[^<>]*>"]) {
+            NSString *pattern = [NSString stringWithFormat:@"%@|(%@)", skipped, tag];
+            [list addObject:[NSRegularExpression regularExpressionWithPattern:pattern
+                                                                      options:NSRegularExpressionCaseInsensitive
+                                                                        error:nil]];
+        }
+        regexes = [list copy];
+    });
+    return regexes;
+}
+
 @end

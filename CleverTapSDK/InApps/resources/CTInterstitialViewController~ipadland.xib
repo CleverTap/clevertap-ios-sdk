@@ -56,6 +56,7 @@
                                         <constraint firstAttribute="trailing" secondItem="UNX-5J-A7t" secondAttribute="trailing" id="fti-dr-Spb"/>
                                         <constraint firstItem="UNX-5J-A7t" firstAttribute="top" secondItem="206-fK-ONe" secondAttribute="top" id="mrt-qm-zq1"/>
                                         <constraint firstItem="UNX-5J-A7t" firstAttribute="leading" relation="lessThanOrEqual" secondItem="206-fK-ONe" secondAttribute="leading" constant="40" id="o8l-Jg-K2z"/>
+                                        <constraint firstItem="UNX-5J-A7t" firstAttribute="leading" relation="greaterThanOrEqual" secondItem="206-fK-ONe" secondAttribute="leading" priority="999" constant="10" id="zGT-Na-LAC"/>
                                     </constraints>
                                 </view>
                             </subviews>

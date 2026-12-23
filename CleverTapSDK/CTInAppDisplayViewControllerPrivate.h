@@ -36,6 +36,10 @@
 - (void)notifyDelegateActionTriggered:(CTNotificationAction *)action withExtras:(NSMutableDictionary *)extras;
 - (UIButton*)setupViewForButton:(UIButton *)buttonView withData:(CTNotificationButton *)button withIndex:(NSInteger)index;
 
+// Keeps room for at least one full line in the label, so text that runs out of space ends
+// with "..." instead of being cut through the middle. The room follows text size changes.
+- (void)keepFirstLineVisibleInLabel:(UILabel *)label;
+
 - (void)announceInAppShown;
 
 // Bounds of the area the in-app is presented in, taken from its window scene.
