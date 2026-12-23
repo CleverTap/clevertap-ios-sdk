@@ -8,6 +8,16 @@ This page shows how to use broadcast with the CleverTap iOS SDK, using the **Foo
 sample in `SwiftStarter`. Read the [Live Activities integration guide](LiveActivity.md) first.
 Broadcast uses the same setup and the same SDK APIs. This page covers only what is different.
 
+How broadcast differs from a 1:1 activity:
+
+| | 1:1 activity | Broadcast activity |
+|---|---|---|
+| Example | an order tracker for one user | a match score that many users follow |
+| How it starts | a push-to-start push to each device | a push-to-start push to each device. Apple does not let a channel push start an activity. |
+| How it updates and ends | a push to that activity's own update token | one push to a broadcast channel |
+| Minimum iOS on the device | 17.2 | 18.0 |
+| SDK code in your app | `registerPushToStart`, impression and click APIs | the same, nothing new |
+
 > 📂 **Reference implementation:** the code below comes from these `SwiftStarter` files:
 >
 > - `SwiftStarter/FootballMatchActivityAttributes.swift` - the attributes type
@@ -21,25 +31,15 @@ Broadcast uses the same setup and the same SDK APIs. This page covers only what 
 
 ## Table of contents
 
-1. [How broadcast differs from a 1:1 activity](#how-broadcast-differs-from-a-11-activity)
-2. [Requirements](#requirements)
-3. [Step 1 - Define the attributes](#step-1---define-the-attributes)
-4. [Step 2 - Build the widget](#step-2---build-the-widget)
-5. [Step 3 - Register push-to-start](#step-3---register-push-to-start)
-6. [Step 4 - Record impressions and clicks](#step-4---record-impressions-and-clicks)
-7. [Troubleshooting](#troubleshooting)
-
----
-
-## How broadcast differs from a 1:1 activity
-
-| | 1:1 activity | Broadcast activity |
-|---|---|---|
-| Example | an order tracker for one user | a match score that many users follow |
-| How it starts | a push-to-start push to each device | a push-to-start push to each device. Apple does not let a channel push start an activity. |
-| How it updates and ends | a push to that activity's own update token | one push to a broadcast channel |
-| Minimum iOS on the device | 17.2 | 18.0 |
-| SDK code in your app | `registerPushToStart`, impression and click APIs | the same, nothing new |
+1. [Requirements](#requirements)
+2. [Step 1 - Add a Widget Extension target](#step-1---add-a-widget-extension-target)
+3. [Step 2 - Enable capabilities (Push Notifications + Live Activities)](#step-2---enable-capabilities-push-notifications--live-activities)
+4. [Step 3 - Define your ActivityAttributes](#step-3---define-your-activityattributes)
+5. [Step 4 - Build the widget (Live Activity UI)](#step-4---build-the-widget-live-activity-ui)
+6. [Step 5 - Register push-to-start](#step-5---register-push-to-start)
+7. [Step 6 - Record impressions](#step-6---record-impressions)
+8. [Step 7 - Record clicks (deep links)](#step-7---record-clicks-deep-links)
+9. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -52,11 +52,46 @@ that:
 |------|---------|
 | iOS on the device | **18.0+**. `PushType.channel(_:)` is iOS 18.0+, and Apple says a start push that names a channel does not start the activity on older versions. |
 | CleverTap iOS SDK | **7.9.0+**. Broadcast needs no new SDK API. |
-| Broadcast push for your App ID | turn it on in your Apple Developer account. See Apple's [Setting up broadcast push notifications](https://developer.apple.com/documentation/usernotifications/setting-up-broadcast-push-notifications). |
+| Broadcast push for your App ID | required. See [Step 2](#step-2---enable-capabilities-push-notifications--live-activities). |
 
 ---
 
-## Step 1 - Define the attributes
+## Step 1 - Add a Widget Extension target
+
+Follow the main guide's [Step 1](LiveActivity.md#step-1--add-a-widget-extension-target). A
+broadcast activity needs nothing extra here.
+
+The sample gives the football card its own extension target, `FootballMatchWidget`, next to
+`FoodOrderWidget`:
+
+| Setting | Value in the sample |
+|---------|-------|
+| **Minimum Deployment** | iOS 16.2 |
+| **Bundle Identifier** | `com.clevertap.demo.FootballMatchWidget` |
+| `NSExtensionPointIdentifier` | `com.apple.widgetkit-extension` in the extension's `Info.plist` |
+
+You can also put both widgets in one extension and list them both in its `WidgetBundle`.
+
+---
+
+## Step 2 - Enable capabilities (Push Notifications + Live Activities)
+
+Follow the main guide's
+[Step 2](LiveActivity.md#step-2--enable-capabilities-push-notifications--live-activities):
+
+- the **Push Notifications** capability on the app target
+- `NSSupportsLiveActivities` in the app target's `Info.plist`
+
+The sample's app `Info.plist` also sets `NSSupportsLiveActivitiesFrequentUpdates`. The main guide
+recommends it for fast-changing activities like live scores.
+
+Broadcast needs one more thing: turn on broadcast push for your App ID in your Apple Developer
+account. See Apple's
+[Setting up broadcast push notifications](https://developer.apple.com/documentation/usernotifications/setting-up-broadcast-push-notifications).
+
+---
+
+## Step 3 - Define your ActivityAttributes
 
 Follow the main guide's [Step 3](LiveActivity.md#step-3--define-your-activityattributes). The same
 rules apply:
@@ -123,7 +158,7 @@ events. The SDK reads every `wzrk_` field it finds, so it needs no change for th
 
 ---
 
-## Step 2 - Build the widget
+## Step 4 - Build the widget (Live Activity UI)
 
 Follow the main guide's [Step 4](LiveActivity.md#step-4--build-the-widget-live-activity-ui). The
 layout is yours. Only two things matter to CleverTap:
@@ -173,8 +208,10 @@ struct FootballMatchLiveActivityWidget: Widget {
 }
 ```
 
-The sample keeps the football widget in its own extension target, `FootballMatchWidget`, with its
-own `@main` bundle:
+### Make the widget the extension's entry point
+
+List the widget in the extension's `@main` bundle. In the sample that is
+`FootballMatchWidgetBundle`:
 
 ```swift
 @main
@@ -193,7 +230,7 @@ animation when the screen is dimmed for Always On (`isLuminanceReduced`).
 
 ---
 
-## Step 3 - Register push-to-start
+## Step 5 - Register push-to-start
 
 A broadcast START reaches the device through the push-to-start token, the same way a 1:1 START
 does. CleverTap adds Apple's `input-push-channel` key to it, so iOS subscribes the new activity to
@@ -222,16 +259,11 @@ if #available(iOS 17.2, *) {
 
 ---
 
-## Step 4 - Record impressions and clicks
+## Step 6 - Record impressions
 
-Impressions and clicks work the same as in the main guide's
-[Step 6](LiveActivity.md#step-6--record-impressions) and
-[Step 7](LiveActivity.md#step-7--record-clicks-deep-links). If your app has more than one
-attributes type, cover each one.
-
-### Impressions
-
-The sample uses one generic function for both types:
+Follow the main guide's [Step 6](LiveActivity.md#step-6--record-impressions). If your app has
+more than one attributes type, observe each one. The sample uses one generic function for both
+types:
 
 ```swift
 @available(iOS 16.2, *)
@@ -268,9 +300,13 @@ final class LiveActivityImpressionObserver {
 The file in `SwiftStarter` also watches `activityStateUpdates`, so it catches an activity that
 becomes `.active` later. The main guide explains when you need that.
 
-### Clicks
+---
 
-Read the `type` query item from the link and search the matching activity list:
+## Step 7 - Record clicks (deep links)
+
+Follow the main guide's [Step 7](LiveActivity.md#step-7--record-clicks-deep-links). If your app
+has more than one attributes type, read the `type` query item from the link (see
+[Step 4](#step-4---build-the-widget-live-activity-ui)) and search the matching activity list:
 
 ```swift
 func application(_ app: UIApplication, open url: URL,
