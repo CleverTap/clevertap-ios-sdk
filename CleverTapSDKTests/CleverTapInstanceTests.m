@@ -763,6 +763,19 @@
     [mockDeviceInfo stopMocking];
 }
 
+- (void)test_applicationWillEnterForeground_startsThePushStatusRead {
+    id mockDomainFactory = OCMPartialMock(self.cleverTapInstance.domainFactory);
+    OCMStub([mockDomainFactory runSerialAsyncEnsureHandshake:[OCMArg any]]);
+    id mockDeviceInfo = OCMPartialMock(self.cleverTapInstance.deviceInfo);
+    OCMStub([mockDeviceInfo refreshPushStatus]);
+
+    [self.cleverTapInstance applicationWillEnterForeground:nil];
+
+    OCMVerify([mockDeviceInfo refreshPushStatus]);
+    [mockDeviceInfo stopMocking];
+    [mockDomainFactory stopMocking];
+}
+
 - (void)test_appFields_leaveOutWifiAndRadio_whileUnknown {
     [self.cleverTapInstance enableDeviceNetworkInfoReporting:YES];
     id mockDeviceInfo = OCMPartialMock(self.cleverTapInstance.deviceInfo);

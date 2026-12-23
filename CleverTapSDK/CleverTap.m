@@ -1236,6 +1236,10 @@ static BOOL sharedInstanceErrorLogged;
 
 - (void)applicationWillEnterForeground:(NSNotificationCenter *)notification {
     [self.domainFactory runSerialAsyncEnsureHandshake:nil];
+    // Fires before didBecomeActive, so a Settings change is more likely to reach App Launched.
+    if (![CTUIUtils runningInsideAppExtension]) {
+        [self.deviceInfo refreshPushStatus];
+    }
 }
 
 - (void)applicationWillTerminate:(NSNotification *)notification {

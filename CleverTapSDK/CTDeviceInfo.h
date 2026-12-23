@@ -30,6 +30,7 @@
 @property (assign, readonly) BOOL enableFileProtection;
 @property (strong, readonly) NSMutableArray<CTValidationResult*>* validationErrors;
 @property (strong, readonly) NSLocale *systemLocale;
+// 1 iPhone, 2 iPad, 3 Apple TV, 0 anything else.
 @property (strong, readonly) NSNumber *deviceType;
 @property (assign, readonly) BOOL lowPowerModeEnabled;
 // NSProcessInfoThermalState raw value, 0 to 3.

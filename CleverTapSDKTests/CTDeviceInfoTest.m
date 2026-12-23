@@ -52,6 +52,14 @@ static BOOL reachabilityProbeDropsUpdates;
 }
 @end
 
+// Stands in for UIApplication, so a test controls which scenes are connected.
+@interface CTFakeSceneApplication : NSObject
+@property (nonatomic, strong) NSSet<UIScene *> *connectedScenes;
+@end
+
+@implementation CTFakeSceneApplication
+@end
+
 @interface CTDeviceInfoTest : XCTestCase
 @property (nonatomic, strong) CTDeviceInfo *classObject;
 @end
@@ -156,19 +164,56 @@ static BOOL reachabilityProbeDropsUpdates;
     XCTAssertNotNil([_classObject textSize]);
 }
 
-- (void)test_refreshDisplaySettings_withoutAKeyWindow_stillReadsDisplayValues{
+// A window scene with the given state and traits.
+- (id)windowSceneWithState:(UISceneActivationState)state style:(UIUserInterfaceStyle)style size:(UIContentSizeCategory)size {
+    id traits = OCMClassMock([UITraitCollection class]);
+    OCMStub([traits userInterfaceStyle]).andReturn(style);
+    OCMStub([traits preferredContentSizeCategory]).andReturn(size);
+    id scene = OCMClassMock([UIWindowScene class]);
+    OCMStub([scene activationState]).andReturn(state);
+    OCMStub([scene traitCollection]).andReturn(traits);
+    [self addTeardownBlock:^{
+        [scene stopMocking];
+        [traits stopMocking];
+    }];
+    return scene;
+}
+
+- (void)test_refreshDisplaySettings_withoutAKeyWindow_readsTheForegroundSceneTraits{
+    // BaseTestCase mocks UIApplication for the whole run, so the test brings its own app and scenes.
+    id background = [self windowSceneWithState:UISceneActivationStateBackground style:UIUserInterfaceStyleLight size:UIContentSizeCategorySmall];
+    id foreground = [self windowSceneWithState:UISceneActivationStateForegroundActive style:UIUserInterfaceStyleDark size:UIContentSizeCategoryExtraLarge];
+    CTFakeSceneApplication *application = [CTFakeSceneApplication new];
+    application.connectedScenes = [NSSet setWithObjects:background, foreground, nil];
     id mockUIUtils = OCMClassMock([CTUIUtils class]);
     [self addTeardownBlock:^{
         [mockUIUtils stopMocking];
     }];
     OCMStub([mockUIUtils getKeyWindow]).andReturn(nil);
+    OCMStub([mockUIUtils getSharedApplication]).andReturn(application);
 
     [_classObject refreshDisplaySettings];
 
-    // Reduce Motion needs no window, the other two fall back to the screen's traits.
     XCTAssertEqualObjects([_classObject reduceMotion], @(UIAccessibilityIsReduceMotionEnabled()));
-    XCTAssertNotNil([_classObject darkMode]);
-    XCTAssertNotNil([_classObject textSize]);
+    XCTAssertEqualObjects([_classObject darkMode], @YES);
+    XCTAssertEqualObjects([_classObject textSize], @"xl");
+}
+
+- (void)test_refreshDisplaySettings_withoutAKeyWindow_fallsBackToABackgroundScene{
+    id background = [self windowSceneWithState:UISceneActivationStateBackground style:UIUserInterfaceStyleLight size:UIContentSizeCategorySmall];
+    CTFakeSceneApplication *application = [CTFakeSceneApplication new];
+    application.connectedScenes = [NSSet setWithObject:background];
+    id mockUIUtils = OCMClassMock([CTUIUtils class]);
+    [self addTeardownBlock:^{
+        [mockUIUtils stopMocking];
+    }];
+    OCMStub([mockUIUtils getKeyWindow]).andReturn(nil);
+    OCMStub([mockUIUtils getSharedApplication]).andReturn(application);
+
+    [_classObject refreshDisplaySettings];
+
+    XCTAssertEqualObjects([_classObject darkMode], @NO);
+    XCTAssertEqualObjects([_classObject textSize], @"s");
 }
 
 - (void)test_batteryBandForLevel_roundsDownToTenPercentSteps{
@@ -390,12 +435,38 @@ static BOOL reachabilityProbeDropsUpdates;
 }
 
 - (void)test_setNetworkInfoUpdatesEnabled_readsRadioAgainWhenTurnedOn{
-    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
-    CTDeviceInfo *deviceInfo = [[CTDeviceInfo alloc] initWithConfig:config andCleverTapID:nil];
-    [deviceInfo setValue:@"stale" forKey:@"currentRadio"];
+    __block NSString *systemRadio = @"LTE";
+    id deviceInfo = OCMPartialMock([[CTDeviceInfo alloc] init]);
+    [self addTeardownBlock:^{ [deviceInfo stopMocking]; }];
+    OCMStub([deviceInfo getCurrentRadioAccessTechnology]).andDo(^(NSInvocation *invocation) {
+        __unsafe_unretained NSString *radio = systemRadio;
+        [invocation setReturnValue:&radio];
+    });
 
     [deviceInfo setNetworkInfoUpdatesEnabled:YES];
-    XCTAssertNotEqualObjects([deviceInfo radio], @"stale");
+    [self waitForRadioReads];
+    XCTAssertEqualObjects([deviceInfo radio], @"LTE");
+
+    // Changes while off are not heard, so only a new read on turning it back on can see NR.
+    [deviceInfo setNetworkInfoUpdatesEnabled:NO];
+    systemRadio = @"NR";
+    [deviceInfo setNetworkInfoUpdatesEnabled:YES];
+    [self waitForRadioReads];
+    XCTAssertEqualObjects([deviceInfo radio], @"NR");
+    [deviceInfo setNetworkInfoUpdatesEnabled:NO];
+}
+
+- (void)test_refreshPushStatus_keepsTheLastValueWhileTheReadIsPending{
+    // The read never completes here, so the test sees the pending state. App Launched is built in
+    // this window, and a nil would drop the field from it.
+    id center = OCMPartialMock([UNUserNotificationCenter currentNotificationCenter]);
+    [self addTeardownBlock:^{ [center stopMocking]; }];
+    OCMStub([center getNotificationSettingsWithCompletionHandler:[OCMArg any]]);
+    [_classObject setValue:@(UNAuthorizationStatusDenied) forKey:@"pushStatus"];
+
+    [_classObject refreshPushStatus];
+
+    XCTAssertEqualObjects([_classObject pushStatus], @(UNAuthorizationStatusDenied));
 }
 
 - (void)test_refreshPushStatus_matchesSystemStatus{

@@ -38,6 +38,7 @@
 + (NSSet<NSString *> *)reservedAppFieldKeys;
 - (id)getProperty:(NSString *)propertyName;
 - (void)flushQueue;
+- (void)applicationWillEnterForeground:(NSNotification *)notification;
 - (void)clearQueue;
 
 // Timestamp bookkeeping helpers

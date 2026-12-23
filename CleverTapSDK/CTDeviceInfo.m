@@ -570,12 +570,23 @@ static void CleverTapReachabilityHandler(SCNetworkReachabilityRef target, SCNetw
     self.boldText = @(UIAccessibilityIsBoldTextEnabled());
     self.reduceMotion = @(UIAccessibilityIsReduceMotionEnabled());
 
-    // The key window follows an app's own light or dark override. Without one yet, use the screen's traits,
-    // so the first App Launched still carries the values.
+    // The key window follows an app's own light or dark override. Without one yet, use the window scene's
+    // traits, so the first App Launched still carries the values. UIScreen.mainScreen is deprecated in iOS 26.
     UIWindow *keyWindow = [CTUIUtils getKeyWindow];
-    UITraitCollection *traits = keyWindow ? keyWindow.traitCollection : [UIScreen mainScreen].traitCollection;
+    UITraitCollection *traits = keyWindow ? keyWindow.traitCollection : [[self class] windowSceneForTraits].traitCollection;
     self.darkMode = [[self class] darkModeForInterfaceStyle:traits.userInterfaceStyle];
     self.textSize = [[self class] textSizeForContentSizeCategory:traits.preferredContentSizeCategory];
+}
+
+// The foreground active window scene, else any window scene. nil in an app extension.
++ (UIWindowScene *)windowSceneForTraits {
+    UIWindowScene *fallback;
+    for (UIScene *scene in [CTUIUtils getSharedApplication].connectedScenes) {
+        if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+        if (scene.activationState == UISceneActivationStateForegroundActive) return (UIWindowScene *)scene;
+        if (!fallback) fallback = (UIWindowScene *)scene;
+    }
+    return fallback;
 }
 
 + (NSNumber *)darkModeForInterfaceStyle:(UIUserInterfaceStyle)style {
@@ -661,6 +672,7 @@ static void CleverTapReachabilityHandler(SCNetworkReachabilityRef target, SCNetw
 }
 
 - (void)refreshPushStatus {
+    // Keeps the last value while pending, since App Launched can be built before this read lands.
     // Completes on a system background queue, so pushStatus is atomic.
     [[UNUserNotificationCenter currentNotificationCenter] getNotificationSettingsWithCompletionHandler:^(UNNotificationSettings *settings) {
         self.pushStatus = @(settings.authorizationStatus);
