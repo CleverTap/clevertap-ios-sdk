@@ -250,8 +250,7 @@ class LiveActivitiesViewController: UIViewController {
     ///
     /// - With a channel ID (iOS 18+): the activity joins that broadcast channel, so one push to
     ///   the channel from the Push Notifications Console updates it (and every other phone on
-    ///   the same channel). The channel ID also goes into `wzrk` so the SDK can read it, because
-    ///   ActivityKit offers no way to read the channel back from a running activity.
+    ///   the same channel).
     /// - With an empty channel ID: a local-only activity with no push, handy for checking the
     ///   widget UI (for example in the Simulator). Nothing can update it remotely.
     private func followMatch(channelId rawChannelId: String) {
@@ -270,8 +269,7 @@ class LiveActivitiesViewController: UIViewController {
             matchId: matchId,
             wzrk: FootballMatchActivityAttributes.Wzrk(
                 wzrk_activityId: "match-\(matchId)",
-                wzrk_acct_id: CleverTap.sharedInstance()?.config.accountId,
-                wzrk_channelId: channelId.isEmpty ? nil : channelId
+                wzrk_acct_id: CleverTap.sharedInstance()?.config.accountId
             )
         )
         let state = FootballMatchActivityAttributes.ContentState(
@@ -334,7 +332,7 @@ class LiveActivitiesViewController: UIViewController {
         return w
     }
 
-    /// Same as above for a Football Match activity, plus its broadcast channel id.
+    /// Same as above for a Football Match activity.
     @available(iOS 16.2, *)
     private static func wzrk(from activity: Activity<FootballMatchActivityAttributes>) -> [AnyHashable: Any] {
         var w: [AnyHashable: Any] = [:]
@@ -344,7 +342,6 @@ class LiveActivitiesViewController: UIViewController {
         if let v = a?.wzrk_id { w["wzrk_id"] = v }
         if let v = a?.wzrk_acct_id { w["wzrk_acct_id"] = v }
         if let v = a?.wzrk_rnv { w["wzrk_rnv"] = v }
-        if let v = a?.wzrk_channelId { w["wzrk_channelId"] = v }
         let s = activity.content.state
         if let v = s.wzrk_milestoneId { w["wzrk_milestoneId"] = v }
         if let v = s.wzrk_pid { w["wzrk_pid"] = v }
@@ -353,7 +350,7 @@ class LiveActivitiesViewController: UIViewController {
 
     private static func summary(of wzrk: [AnyHashable: Any]) -> String {
         let order = ["wzrk_activityId", "wzrk_activityType", "wzrk_id", "wzrk_acct_id",
-                     "wzrk_channelId", "wzrk_milestoneId", "wzrk_pid", "wzrk_rnv"]
+                     "wzrk_milestoneId", "wzrk_pid", "wzrk_rnv"]
         return order.compactMap { key in
             wzrk[key].map { "\(key): \($0)" }
         }.joined(separator: "\n")

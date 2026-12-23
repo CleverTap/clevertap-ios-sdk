@@ -37,21 +37,18 @@ struct FootballMatchActivityAttributes: ActivityAttributes {
 
     // MARK: - CleverTap wzrk (fixed fields, inside aps.attributes at start)
     //
-    // Same fields as FoodOrderActivityAttributes, plus the broadcast channel id. Declare every
-    // field with the type the backend sends. A type that does not match the JSON makes the whole
-    // attributes decode fail, and the activity does not start.
+    // Same fields as FoodOrderActivityAttributes. Declare every field with the type the backend
+    // sends. A type that does not match the JSON makes the whole attributes decode fail, and the
+    // activity does not start.
     struct Wzrk: Codable, Hashable {
         var wzrk_activityId: String?
         var wzrk_activityType: Int?
         var wzrk_id: String?        // campaign id, a composite string such as "1784798893_20260916"
         var wzrk_acct_id: String?   // account id, used by the SDK to check the recording instance
         var wzrk_rnv: Bool?         // JSON key is "W$rnv" (mapped below)
-        /// The broadcast channel this activity listens to, as the base64 APNs channel id.
-        /// TODO(verify): placeholder key name until the SDK-6469 backend contract is final.
-        var wzrk_channelId: String?
 
         enum CodingKeys: String, CodingKey {
-            case wzrk_activityId, wzrk_activityType, wzrk_id, wzrk_acct_id, wzrk_channelId
+            case wzrk_activityId, wzrk_activityType, wzrk_id, wzrk_acct_id
             case wzrk_rnv = "W$rnv"
         }
     }

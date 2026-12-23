@@ -130,10 +130,9 @@ struct FootballMatchActivityAttributes: ActivityAttributes {
         var wzrk_id: String?          // campaign id, a string
         var wzrk_acct_id: String?
         var wzrk_rnv: Bool?           // JSON key is "W$rnv"
-        var wzrk_channelId: String?   // the broadcast channel id (base64)
 
         enum CodingKeys: String, CodingKey {
-            case wzrk_activityId, wzrk_activityType, wzrk_id, wzrk_acct_id, wzrk_channelId
+            case wzrk_activityId, wzrk_activityType, wzrk_id, wzrk_acct_id
             case wzrk_rnv = "W$rnv"
         }
     }
@@ -149,12 +148,8 @@ struct FootballMatchActivityAttributes: ActivityAttributes {
 }
 ```
 
-`wzrk_channelId` is the only new field. ActivityKit has no API to read the channel back from a
-running activity, so the channel id has to travel in the attributes if you want it in your
-events. The SDK reads every `wzrk_` field it finds, so it needs no change for this.
-
-> TODO(verify): `wzrk_channelId` is a placeholder key name until the SDK-6469 backend contract is
-> final. Update this page and `FootballMatchActivityAttributes.swift` together when it is.
+The `wzrk` fields are the same as for a 1:1 activity. You do not add a channel field. CleverTap
+puts the channel in the START push, and iOS uses it to subscribe the activity.
 
 ---
 
