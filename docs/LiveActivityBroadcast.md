@@ -18,14 +18,15 @@ How broadcast differs from a 1:1 activity:
 | Minimum iOS on the device | 17.2 | 18.0 |
 | SDK code in your app | `registerPushToStart`, impression and click APIs | the same, nothing new |
 
-> 📂 **Reference implementation:** the code below comes from these `SwiftStarter` files:
+> 📂 **Reference implementation:** the code below comes from these files in the `SwiftStarter`
+> sample:
 >
-> - `SwiftStarter/FootballMatchActivityAttributes.swift` - the attributes type
+> - `FootballMatchActivityAttributes.swift` - the attributes type
 > - `FootballMatchWidget/FootballMatchLiveActivityWidget.swift` - the Lock Screen and Dynamic Island UI
 > - `FootballMatchWidget/FootballMatchWidgetBundle.swift` - the widget extension entry point
-> - `SwiftStarter/AppDelegate.swift` - push-to-start registration and click handling
-> - `SwiftStarter/LiveActivityImpressionObserver.swift` - impressions for both sample types
-> - `SwiftStarter/LiveActivitiesViewController.swift` - the test screen (follow, end, tokens)
+> - `AppDelegate.swift` - push-to-start registration and click handling
+> - `LiveActivityImpressionObserver.swift` - impressions
+> - `LiveActivitiesViewController.swift` - the test screen (follow, end, tokens)
 
 ---
 
@@ -39,7 +40,8 @@ How broadcast differs from a 1:1 activity:
 6. [Step 5 - Register push-to-start](#step-5---register-push-to-start)
 7. [Step 6 - Record impressions](#step-6---record-impressions)
 8. [Step 7 - Record clicks (deep links)](#step-7---record-clicks-deep-links)
-9. [Troubleshooting](#troubleshooting)
+9. [onUserLogin behaviour](#onuserlogin-behaviour)
+10. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -61,16 +63,19 @@ that:
 Follow the main guide's [Step 1](LiveActivity.md#step-1--add-a-widget-extension-target). A
 broadcast activity needs nothing extra here.
 
-The sample gives the football card its own extension target, `FootballMatchWidget`, next to
-`FoodOrderWidget`:
+The sample gives the football card its own extension target, `FootballMatchWidget`:
 
 | Setting | Value in the sample |
 |---------|-------|
-| **Minimum Deployment** | iOS 16.2 |
+| **Minimum Deployment** | iOS 16.2 (broadcast itself needs an iOS 18 device) |
 | **Bundle Identifier** | `com.clevertap.demo.FootballMatchWidget` |
 | `NSExtensionPointIdentifier` | `com.apple.widgetkit-extension` in the extension's `Info.plist` |
 
-You can also put both widgets in one extension and list them both in its `WidgetBundle`.
+The extension can stay at iOS 16.2. The widget code has no broadcast API in it. iOS joins the card
+to the channel when the START push arrives, so only the device needs iOS 18.
+
+If your app has more than one Live Activity widget, you can also put them all in one extension and
+list them in its `WidgetBundle`.
 
 ---
 
@@ -249,16 +254,16 @@ if #available(iOS 17.2, *) {
 > CleverTap backend keeps one push-to-start token per device. If you register two types, the
 > backend holds the token for only one of them, so only that type can be started from CleverTap.
 >
-> This is why `SwiftStarter` registers Food Order and keeps the Football registration commented
-> out. To test the football card, swap them in `AppDelegate.swift`.
+> In `SwiftStarter`, the football registration in `AppDelegate.swift` is commented out. To test the
+> football card, turn it on and comment out the other `registerPushToStart` call.
 
 ---
 
 ## Step 6 - Record impressions
 
 Follow the main guide's [Step 6](LiveActivity.md#step-6--record-impressions). If your app has
-more than one attributes type, observe each one. The sample uses one generic function for both
-types:
+more than one attributes type, observe each one. The sample uses one generic function, so each
+type needs one line:
 
 ```swift
 @available(iOS 16.2, *)
@@ -267,8 +272,8 @@ final class LiveActivityImpressionObserver {
     private init() {}
 
     func start() {
-        observe(FoodOrderActivityAttributes.self)
         observe(FootballMatchActivityAttributes.self)
+        // Call observe(_:) here for every other attributes type in your app.
     }
 
     private func observe<Attributes: ActivityAttributes>(_ type: Attributes.Type) {
@@ -319,19 +324,15 @@ func application(_ app: UIApplication, open url: URL,
 @available(iOS 16.2, *)
 private func recordLiveActivityClick(activityId: String, type: String?) {
     let cleverTap = CleverTap.sharedInstance()
-    if type == "FootballMatchActivityAttributes" {
-        if let activity = Activity<FootballMatchActivityAttributes>.activities.first(where: {
-            $0.attributes.wzrk?.wzrk_activityId == activityId
-        }) {
-            cleverTap?.recordLiveActivityClicked(activity)
-            return
-        }
-    } else if let activity = Activity<FoodOrderActivityAttributes>.activities.first(where: {
-        $0.attributes.wzrk?.wzrk_activityId == activityId
-    }) {
+    if type == "FootballMatchActivityAttributes",
+       let activity = Activity<FootballMatchActivityAttributes>.activities.first(where: {
+           $0.attributes.wzrk?.wzrk_activityId == activityId
+       }) {
         cleverTap?.recordLiveActivityClicked(activity)
         return
     }
+    // Add the same lookup here for every other attributes type in your app.
+
     // The activity is gone, so report with what the link carried.
     cleverTap?.recordLiveActivityClicked(wzrk: ["wzrk_activityId": activityId])
 }
@@ -342,13 +343,34 @@ does this for both cold and warm launches.
 
 ---
 
+## onUserLogin behaviour
+
+This works the same as for a 1:1 activity. See the main guide's
+[onUserLogin behaviour](LiveActivity.md#onuserlogin-behaviour).
+
+When `onUserLogin` switches to a different user, the SDK:
+
+1. Ends every running card of a type you registered with `registerPushToStart`. For each card it
+   records a `Live Activity` event with state `Ended`, sends an unregister message, and removes the
+   card from the screen right away.
+2. Sends the push-to-start token again, so CleverTap can start new cards for the new user.
+
+You do not need to do anything beyond the normal `onUserLogin` call.
+
+For a broadcast card, this means the match card leaves the screen when the user logs in, even if
+the match is still going on. The SDK does not bring it back. The new user sees the card again only
+after a new START push reaches the device.
+
+---
+
 ## Troubleshooting
 
 | What you see | What to check |
 |---|---|
 | CleverTap accepts the START but no card shows | The app's bundle id and APNs environment (sandbox for a debug build, production for TestFlight and App Store) must match the iOS push settings of the CleverTap account. |
-| The Food Order card starts but the football card does not | Only one type can be registered for push-to-start right now. Check which `registerPushToStart` call is active in `AppDelegate.swift`. |
+| One attributes type starts from CleverTap but another does not | Only one type can be registered for push-to-start right now. Check which `registerPushToStart` call is active in your app. |
 | `Activity.request` with `pushType: .channel(id)` throws | Apple says the activity fails to start if the channel id is not a valid channel. Check that you copied the whole id, and that the channel is in the same APNs environment as the build. |
 | No card on an iOS 17 device | Broadcast needs iOS 18. Apple says a start push that names a channel does not start the activity on older versions. |
 | `Started` and impressions show, but no `Updated` events | Expected when the app is not running. iOS redraws the widget without your app, so the SDK cannot see the update. |
-| No `Started`, `Ended` or `Dismissed` for the football card | The type is not registered with `registerPushToStart`. The SDK tracks lifecycle events only for registered types. |
+| No `Started`, `Ended` or `Dismissed` events for a card | Its type is not registered with `registerPushToStart`. The SDK tracks lifecycle events only for registered types. |
+| The card leaves the screen when the user logs in | Expected. `onUserLogin` ends the running cards of the old user. See [onUserLogin behaviour](#onuserlogin-behaviour). |
