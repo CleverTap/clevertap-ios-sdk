@@ -27,8 +27,7 @@ Broadcast uses the same setup and the same SDK APIs. This page covers only what 
 4. [Step 2 - Build the widget](#step-2---build-the-widget)
 5. [Step 3 - Register push-to-start](#step-3---register-push-to-start)
 6. [Step 4 - Record impressions and clicks](#step-4---record-impressions-and-clicks)
-7. [Try it in SwiftStarter](#try-it-in-swiftstarter)
-8. [Troubleshooting](#troubleshooting)
+7. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -312,71 +311,13 @@ does this for both cold and warm launches.
 
 ---
 
-## Try it in SwiftStarter
-
-Both options need a real device on iOS 18 or later. Open the app, then tap **Live Activities** on
-the home list. The broadcast controls are in the **Football Broadcast (iOS 18+)** section.
-
-### Option A - Follow a channel from the app
-
-This tests the widget and the channel push with Apple's tools only. No CleverTap campaign is
-needed.
-
-1. In the [Push Notification Console](https://developer.apple.com/documentation/usernotifications/testing-notifications-using-the-push-notification-console),
-   create a channel for the app's bundle id. Use the **development** environment for a debug
-   build. Apple does not share channels between development and production.
-2. Copy the channel id. It is a base64 string.
-3. Optional: to see the SDK's lifecycle events for the football card, swap the
-   `registerPushToStart` calls in `AppDelegate.swift` (see [Step 3](#step-3---register-push-to-start)).
-   Without it, you still get the impression and click events.
-4. In the app, paste the id into **Channel ID (base64) from Push Console** and tap
-   **⚽️ Follow match**. A 0 - 0 card appears on the Lock Screen.
-5. In the console, send a Live Activity push on that channel with `event` set to `update` and a
-   `content-state` that has `homeScore`, `awayScore`, `minute` and `period`. Use the current time
-   for `timestamp`. The card updates.
-6. Tap the card to record a click.
-7. End the match with **🏁 End** on the match row, or send a push with `event` set to `end` on
-   the channel.
-
-**Follow match** starts the activity itself and joins the channel:
-
-```swift
-let activity = try Activity.request(
-    attributes: attributes,                      // wzrk.wzrk_channelId = channelId
-    content: ActivityContent(state: kickOff, staleDate: nil),
-    pushType: .channel(channelId)                // iOS 18+
-)
-```
-
-Leave the channel field empty to start a local-only card with no push. Use it to check the layout.
-Nothing can update that card remotely.
-
-### Option B - Broadcast from CleverTap
-
-1. In `AppDelegate.swift`, register `FootballMatchActivityAttributes` for push-to-start instead
-   of Food Order (see [Step 3](#step-3---register-push-to-start)).
-2. Run the app once so the SDK sends the football push-to-start token. Tap
-   **📲 Show Football Push-to-Start Token** to see it.
-3. From your Live Activity campaign, send a broadcast START for `FootballMatchActivityAttributes`
-   with the attributes and content-state from [Step 1](#step-1---define-the-attributes). Then send
-   updates and an end. Wait for the card to show before you send the first update.
-4. Set `CleverTap.setDebugLevel(CleverTapLogLevel.debug.rawValue)` and watch the Xcode console for
-   lines like these:
-
-   ```text
-   CTLiveActivityManager: sent push-to-start token for type 'FootballMatchActivityAttributes'
-   CTLiveActivityManager: recorded 'Live Activity' (Started) for id 'wc26-final-1'
-   ```
-
----
-
 ## Troubleshooting
 
 | What you see | What to check |
 |---|---|
 | CleverTap accepts the START but no card shows | The app's bundle id and APNs environment (sandbox for a debug build, production for TestFlight and App Store) must match the iOS push settings of the CleverTap account. |
 | The Food Order card starts but the football card does not | Only one type can be registered for push-to-start right now. Check which `registerPushToStart` call is active in `AppDelegate.swift`. |
-| **Follow match** logs "Could not start the match card" | Apple says the activity fails to start if the channel id is not a valid channel. Check that you copied the whole id and used the right environment. |
+| `Activity.request` with `pushType: .channel(id)` throws | Apple says the activity fails to start if the channel id is not a valid channel. Check that you copied the whole id, and that the channel is in the same APNs environment as the build. |
 | No card on an iOS 17 device | Broadcast needs iOS 18. Apple says a start push that names a channel does not start the activity on older versions. |
 | `Started` and impressions show, but no `Updated` events | Expected when the app is not running. iOS redraws the widget without your app, so the SDK cannot see the update. |
 | No `Started`, `Ended` or `Dismissed` for the football card | The type is not registered with `registerPushToStart`. The SDK tracks lifecycle events only for registered types. |
