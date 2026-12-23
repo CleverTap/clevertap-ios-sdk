@@ -42,6 +42,8 @@
 - (void)sendQueues;
 - (void)flushQueueOnResignActive;
 - (void)applicationWillResignActive:(NSNotification *)notification;
+- (void)applicationDidEnterBackground:(NSNotification *)notification;
+- (void)persistOrClearQueues;
 
 // Timestamp bookkeeping helpers
 - (void)setLastRequestTimestamp:(double)ts;

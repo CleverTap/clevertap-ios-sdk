@@ -1296,19 +1296,24 @@ static BOOL sharedInstanceErrorLogged;
     // Start background task to make sure it runs when the app is in background.
     backgroundTask = [application beginBackgroundTaskWithExpirationHandler:finishTaskHandler];
     
-    @try {
-        [self.dispatchQueueManager runSerialAsync:^{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        @try {
             if (![self isMuted]) {
-                [self persistOrClearQueues];
+                [self flushQueue];
             }
-            [self.sessionManager updateSessionTime:(long) [[NSDate date] timeIntervalSince1970]];
+            [self.dispatchQueueManager runSerialAsync:^{
+                if (![self isMuted]) {
+                    [self persistOrClearQueues];
+                }
+                [self.sessionManager updateSessionTime:(long) [[NSDate date] timeIntervalSince1970]];
+                finishTaskHandler();
+            }];
+        }
+        @catch (NSException *exception) {
+            CleverTapLogDebug(self.config.logLevel, @"%@: Exception caught: %@", self, [exception reason]);
             finishTaskHandler();
-        }];
-    }
-    @catch (NSException *exception) {
-        CleverTapLogDebug(self.config.logLevel, @"%@: Exception caught: %@", self, [exception reason]);
-        finishTaskHandler();
-    }
+        }
+    });
 }
 
 - (void)recordAppLaunched:(NSString *)caller {

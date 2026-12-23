@@ -1392,6 +1392,64 @@
     [mocks[1] stopMocking];
 }
 
+#pragma mark - applicationDidEnterBackground
+
+- (void)waitForMainThenSerialQueue {
+    XCTestExpectation *drained = [self expectationWithDescription:@"main then serial queue drained"];
+    CTDispatchQueueManager *dispatchQueueManager = self.cleverTapInstance.dispatchQueueManager;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [dispatchQueueManager runSerialAsync:^{
+            dispatch_async(dispatch_get_main_queue(), ^{
+                [drained fulfill];
+            });
+        }];
+    });
+    [self waitForExpectations:@[drained] timeout:15.0];
+}
+
+- (void)test_applicationDidEnterBackground_flushesBeforeSaving_afterOtherBackgroundHandlers {
+    [self waitForMainThenSerialQueue];
+    CTDispatchQueueManager *dispatchQueueManager = self.cleverTapInstance.dispatchQueueManager;
+    BOOL wasForeground = self.cleverTapInstance.isAppForeground;
+    NSMutableArray<NSString *> *order = [NSMutableArray array];
+    id mockInstance = OCMPartialMock(self.cleverTapInstance);
+    OCMStub([mockInstance isMuted]).andReturn(NO);
+    OCMStub([mockInstance flushQueue]).andDo(^(NSInvocation *invocation) {
+        [dispatchQueueManager runSerialAsync:^{
+            [order addObject:@"flush"];
+        }];
+    });
+    OCMStub([mockInstance persistOrClearQueues]).andDo(^(NSInvocation *invocation) {
+        [order addObject:@"save"];
+    });
+
+    [mockInstance applicationDidEnterBackground:nil];
+    [dispatchQueueManager runSerialAsync:^{
+        [order addObject:@"event"];
+    }];
+    [self waitForMainThenSerialQueue];
+
+    XCTAssertEqualObjects(order, (@[@"event", @"flush", @"save"]));
+    [mockInstance stopMocking];
+    [self.cleverTapInstance setValue:@(wasForeground) forKey:@"isAppForeground"];
+}
+
+- (void)test_applicationDidEnterBackground_whenMuted_doesNotFlush {
+    [self waitForMainThenSerialQueue];
+    BOOL wasForeground = self.cleverTapInstance.isAppForeground;
+    id mockInstance = OCMPartialMock(self.cleverTapInstance);
+    OCMStub([mockInstance isMuted]).andReturn(YES);
+    [[mockInstance reject] flushQueue];
+    [[mockInstance reject] persistOrClearQueues];
+
+    [mockInstance applicationDidEnterBackground:nil];
+    [self waitForMainThenSerialQueue];
+
+    OCMVerifyAll(mockInstance);
+    [mockInstance stopMocking];
+    [self.cleverTapInstance setValue:@(wasForeground) forKey:@"isAppForeground"];
+}
+
 #pragma mark - flushQueueOnResignActive
 
 - (void)test_applicationWillResignActive_flushesQueueRightAway {
