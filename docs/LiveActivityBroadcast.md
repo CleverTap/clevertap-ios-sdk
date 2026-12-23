@@ -199,8 +199,9 @@ animation when the screen is dimmed for Always On (`isLuminanceReduced`).
 ## Step 3 - Register push-to-start
 
 A broadcast START reaches the device through the push-to-start token, the same way a 1:1 START
-does. So the call is the same as in the main guide's
-[Step 5](LiveActivity.md#step-5--register-pushtostart):
+does. CleverTap adds Apple's `input-push-channel` key to it, so iOS subscribes the new activity to
+the broadcast channel. Your app does nothing extra, and the call is the same as in the main
+guide's [Step 5](LiveActivity.md#step-5--register-pushtostart):
 
 ```swift
 if #available(iOS 17.2, *) {
@@ -336,6 +337,14 @@ The `wzrk` in each event is the same as for a 1:1 activity (see
 
 ## Payloads your app receives
 
+CleverTap sends your campaign's content to the device inside `aps` and adds its own fields:
+
+- a `wzrk` object in `attributes` at start
+- `wzrk_milestoneId` and `wzrk_pid` in `content-state` on every push
+- `input-push-channel` on a broadcast START, so iOS subscribes the new activity to the channel
+
+The examples below leave out the `content-state` fields that CleverTap adds.
+
 ### Start (push-to-start, from CleverTap)
 
 ```jsonc
@@ -344,28 +353,27 @@ The `wzrk` in each event is the same as for a 1:1 activity (see
     "event": "start",
     "attributes-type": "FootballMatchActivityAttributes",
     "attributes": {
-      "homeTeam": "Argentina",
-      "awayTeam": "France",
-      "homeShort": "ARG",
-      "awayShort": "FRA",
-      "competition": "World Cup Final",
-      "matchId": "wc-final",
+      "homeTeam": "Spain",
+      "awayTeam": "Argentina",
+      "homeShort": "ESP",
+      "awayShort": "ARG",
+      "competition": "World Cup 2026 Final",
+      "matchId": "wc26-final",
       "wzrk": {
-        "wzrk_activityId": "match-wc-final",
+        "wzrk_activityId": "wc26-final-1",
         "wzrk_id": "1784798893_20260916",
-        "wzrk_acct_id": "YOUR-ACCT-ID",
+        "wzrk_acct_id": "YOUR-ACCOUNT-ID",
         "W$rnv": true
       }
     },
     "content-state": {
       "homeScore": 0, "awayScore": 0, "minute": 0, "period": "1H",
-      "lastEvent": "Kick off",
-      "wzrk_milestoneId": "kick_off"
+      "lastEvent": "Kick off"
     },
-    // Apple's key that subscribes the new activity to a broadcast channel (iOS 18+).
-    // TODO(verify): confirm the CleverTap backend sends this key on a broadcast START.
+    "relevance-score": 90.0,
+    // Added by CleverTap. Apple's key that subscribes the new activity to the channel (iOS 18+).
     "input-push-channel": "<base64 channel id>",
-    "alert": { "title": "Kick off", "body": "ARG 0 - 0 FRA" }
+    "alert": { "title": "ESP vs ARG", "body": "World Cup final, kick off!" }
   }
 }
 ```
@@ -378,11 +386,10 @@ The `wzrk` in each event is the same as for a 1:1 activity (see
     "timestamp": 1798039380,
     "event": "update",
     "content-state": {
-      "homeScore": 1, "awayScore": 0, "minute": 23, "period": "1H",
-      "lastEvent": "Goal! Messi 23'",
-      "wzrk_milestoneId": "goal_1"
+      "homeScore": 1, "awayScore": 0, "minute": 21, "period": "1H",
+      "lastEvent": "Goal! ESP 21"
     },
-    "alert": { "title": "Goal!", "body": "ARG 1 - 0 FRA" }
+    "alert": { "title": "GOAL", "body": "ESP 1 - 0 ARG" }
   }
 }
 ```
@@ -393,10 +400,10 @@ The `wzrk` in each event is the same as for a 1:1 activity (see
     "timestamp": 1798044600,
     "event": "end",
     "content-state": {
-      "homeScore": 3, "awayScore": 3, "minute": 120, "period": "FT",
-      "lastEvent": "Full time",
-      "wzrk_milestoneId": "full_time"
-    }
+      "homeScore": 2, "awayScore": 1, "minute": 90, "period": "FT",
+      "lastEvent": "Full time"
+    },
+    "alert": { "title": "Full time", "body": "ESP 2 - 1 ARG" }
   }
 }
 ```
@@ -453,18 +460,15 @@ Nothing can update that card remotely.
    of Food Order (see [Step 3](#step-3---register-push-to-start)).
 2. Run the app once so the SDK sends the football push-to-start token. Tap
    **📲 Show Football Push-to-Start Token** to see it.
-3. Send a broadcast START for `FootballMatchActivityAttributes` from CleverTap with the attributes
-   and content-state shown in [Payloads your app receives](#payloads-your-app-receives). Then send
-   updates and an end.
-
-   TODO(verify): add the dashboard or API steps for a broadcast Live Activity campaign once they
-   are public.
+3. From your Live Activity campaign, send a broadcast START for `FootballMatchActivityAttributes`
+   with the attributes and content-state in [Payloads your app receives](#payloads-your-app-receives).
+   Then send updates and an end. Wait for the card to show before you send the first update.
 4. Set `CleverTap.setDebugLevel(CleverTapLogLevel.debug.rawValue)` and watch the Xcode console for
    lines like these:
 
    ```text
    CTLiveActivityManager: sent push-to-start token for type 'FootballMatchActivityAttributes'
-   CTLiveActivityManager: recorded 'Live Activity' (Started) for id 'match-wc-final'
+   CTLiveActivityManager: recorded 'Live Activity' (Started) for id 'wc26-final-1'
    ```
 
 ---
