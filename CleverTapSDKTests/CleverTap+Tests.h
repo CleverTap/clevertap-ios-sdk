@@ -40,8 +40,6 @@
 - (void)clearQueue;
 - (void)scheduleQueueFlush;
 - (void)sendQueues;
-- (void)flushQueueOnResignActive;
-- (void)applicationWillResignActive:(NSNotification *)notification;
 - (void)applicationDidEnterBackground:(NSNotification *)notification;
 - (void)persistOrClearQueues;
 

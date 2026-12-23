@@ -756,7 +756,6 @@ static BOOL sharedInstanceErrorLogged;
 - (void)addObservers {
     NSNotificationCenter *notificationCenter = [NSNotificationCenter defaultCenter];
     [notificationCenter addObserver:self selector:@selector(applicationWillTerminate:) name:UIApplicationWillTerminateNotification object:nil];
-    [notificationCenter addObserver:self selector:@selector(applicationWillResignActive:) name:UIApplicationWillResignActiveNotification object:nil];
     [notificationCenter addObserver:self selector:@selector(applicationDidBecomeActive:) name:UIApplicationDidBecomeActiveNotification object:nil];
     [notificationCenter addObserver:self selector:@selector(applicationDidEnterBackground:) name:UIApplicationDidEnterBackgroundNotification object:nil];
     [notificationCenter addObserver:self selector:@selector(applicationWillEnterForeground:) name:UIApplicationWillEnterForegroundNotification object:nil];
@@ -1155,34 +1154,6 @@ static BOOL sharedInstanceErrorLogged;
         self.pushPrimerManager.pushPermissionStatus = status;
     }];
 #endif
-}
-
-- (void)applicationWillResignActive:(NSNotification *)notification {
-    if ([self isMuted]) return;
-    [self flushQueueOnResignActive];
-}
-
-- (void)flushQueueOnResignActive {
-    CleverTapLogInternal(self.config.logLevel, @"%@: app resigning active, flushing queued events", self);
-
-    // Keep the app running until the flush finishes, in case it moves to the background next.
-    // The task id is only read and written on the main thread, where UIKit also calls the expiration handler.
-    UIApplication *application = [CTUIUtils getSharedApplication];
-    __block UIBackgroundTaskIdentifier backgroundTask = UIBackgroundTaskInvalid;
-    void (^endBackgroundTask)(void) = ^{
-        if (backgroundTask != UIBackgroundTaskInvalid) {
-            [application endBackgroundTask:backgroundTask];
-            backgroundTask = UIBackgroundTaskInvalid;
-        }
-    };
-    backgroundTask = [application beginBackgroundTaskWithName:@"CleverTapFlushQueue" expirationHandler:endBackgroundTask];
-
-    // flushQueue also cancels the pending delayed flush when there's a domain to send to.
-    [self flushQueue];
-    // flushQueue sends on the serial queue, so this block runs after the send is done.
-    [self.dispatchQueueManager runSerialAsync:^{
-        dispatch_async(dispatch_get_main_queue(), endBackgroundTask);
-    }];
 }
 
 - (void)applicationDidEnterBackground:(NSNotification *)notification {

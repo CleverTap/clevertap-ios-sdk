@@ -1450,109 +1450,17 @@
     [self.cleverTapInstance setValue:@(wasForeground) forKey:@"isAppForeground"];
 }
 
-#pragma mark - flushQueueOnResignActive
+#pragma mark - applicationWillResignActive
 
-- (void)test_applicationWillResignActive_flushesQueueRightAway {
+- (void)test_willResignActive_doesNotFlush {
     id mockInstance = OCMPartialMock(self.cleverTapInstance);
     OCMStub([mockInstance isMuted]).andReturn(NO);
-    OCMExpect([mockInstance flushQueue]);
-
-    [mockInstance applicationWillResignActive:nil];
-
-    OCMVerifyAll(mockInstance);
-    [mockInstance stopMocking];
-}
-
-- (void)test_applicationWillResignActive_whenMuted_doesNotFlush {
-    id mockInstance = OCMPartialMock(self.cleverTapInstance);
-    OCMStub([mockInstance isMuted]).andReturn(YES);
-    [[mockInstance reject] flushQueueOnResignActive];
     [[mockInstance reject] flushQueue];
 
-    [mockInstance applicationWillResignActive:nil];
+    [[NSNotificationCenter defaultCenter] postNotificationName:UIApplicationWillResignActiveNotification object:nil];
 
     OCMVerifyAll(mockInstance);
     [mockInstance stopMocking];
-}
-
-- (void)test_flushQueueOnResignActive_endsBackgroundTaskAfterFlush {
-    id mockApp = OCMClassMock([UIApplication class]);
-    id mockUtils = OCMClassMock([CTUIUtils class]);
-    OCMStub(ClassMethod([mockUtils getSharedApplication])).andReturn(mockApp);
-    UIBackgroundTaskIdentifier taskId = 42;
-    OCMStub([mockApp beginBackgroundTaskWithName:@"CleverTapFlushQueue" expirationHandler:OCMOCK_ANY]).andReturn(taskId);
-
-    // The flush work is still on the serial queue when the background task would end too early
-    __block BOOL flushFinished = NO;
-    __block BOOL flushFinishedWhenTaskEnded = NO;
-    CTDispatchQueueManager *dispatchQueueManager = self.cleverTapInstance.dispatchQueueManager;
-    id mockInstance = OCMPartialMock(self.cleverTapInstance);
-    OCMStub([mockInstance flushQueue]).andDo(^(NSInvocation *invocation) {
-        [dispatchQueueManager runSerialAsync:^{
-            [NSThread sleepForTimeInterval:0.2];
-            flushFinished = YES;
-        }];
-    });
-    XCTestExpectation *ended = [self expectationWithDescription:@"background task ended"];
-    OCMStub([mockApp endBackgroundTask:taskId]).andDo(^(NSInvocation *invocation) {
-        flushFinishedWhenTaskEnded = flushFinished;
-        [ended fulfill];
-    });
-
-    [mockInstance flushQueueOnResignActive];
-
-    [self waitForExpectations:@[ended] timeout:2.0];
-    XCTAssertTrue(flushFinishedWhenTaskEnded);
-    [mockInstance stopMocking];
-    [mockUtils stopMocking];
-    [mockApp stopMocking];
-}
-
-- (void)test_flushQueueOnResignActive_whenTaskExpires_endsItOnlyOnce {
-    id mockApp = OCMClassMock([UIApplication class]);
-    id mockUtils = OCMClassMock([CTUIUtils class]);
-    OCMStub(ClassMethod([mockUtils getSharedApplication])).andReturn(mockApp);
-    UIBackgroundTaskIdentifier taskId = 42;
-    __block void (^expirationHandler)(void) = nil;
-    OCMStub([mockApp beginBackgroundTaskWithName:OCMOCK_ANY expirationHandler:[OCMArg checkWithBlock:^BOOL(id handler) {
-        expirationHandler = [handler copy];
-        return YES;
-    }]]).andReturn(taskId);
-    __block int endCount = 0;
-    OCMStub([mockApp endBackgroundTask:taskId]).andDo(^(NSInvocation *invocation) {
-        endCount++;
-    });
-
-    // Hold the flush on the serial queue so the task expires before the flush is done
-    dispatch_semaphore_t releaseFlush = dispatch_semaphore_create(0);
-    CTDispatchQueueManager *dispatchQueueManager = self.cleverTapInstance.dispatchQueueManager;
-    id mockInstance = OCMPartialMock(self.cleverTapInstance);
-    OCMStub([mockInstance flushQueue]).andDo(^(NSInvocation *invocation) {
-        [dispatchQueueManager runSerialAsync:^{
-            dispatch_semaphore_wait(releaseFlush, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC));
-        }];
-    });
-
-    [mockInstance flushQueueOnResignActive];
-    XCTAssertNotNil(expirationHandler);
-    // UIKit calls the expiration handler on the main thread, like this test
-    expirationHandler();
-    XCTAssertEqual(endCount, 1);
-
-    // Let the flush finish, then wait for the serial queue and the main queue to drain
-    dispatch_semaphore_signal(releaseFlush);
-    XCTestExpectation *drained = [self expectationWithDescription:@"queues drained"];
-    [dispatchQueueManager runSerialAsync:^{
-        dispatch_async(dispatch_get_main_queue(), ^{
-            [drained fulfill];
-        });
-    }];
-    [self waitForExpectations:@[drained] timeout:3.0];
-
-    XCTAssertEqual(endCount, 1);
-    [mockInstance stopMocking];
-    [mockUtils stopMocking];
-    [mockApp stopMocking];
 }
 
 #pragma mark - clearQueue
