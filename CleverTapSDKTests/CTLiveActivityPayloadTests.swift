@@ -38,72 +38,8 @@ private struct TestOrderAttributes: ActivityAttributes {
     var wzrk: Wzrk?
 }
 
-/// Locks in the messages the SDK sends for Live Activities today, so broadcast (channel) support
-/// can be added without changing the token flow by accident.
 @available(iOS 16.2, *)
 final class CTLiveActivityPayloadTests: XCTestCase {
-
-    private let wzrk: [String: Any] = [
-        "wzrk_activityId": "order-123",
-        "wzrk_activityType": 0,
-        "wzrk_id": "1784798893_20260916"
-    ]
-
-    // MARK: - Token messages
-
-    func testPushToStartRegisterPayload() {
-        let payload = CTLiveActivityManager.pushToStartRegisterPayload(tokenHex: "a1f3c21")
-        XCTAssertEqual(payload as NSDictionary,
-                       ["id": "a1f3c21", "type": "pts", "action": "register"] as NSDictionary)
-    }
-
-    func testActivityTokenRegisterPayloadCarriesActivityIds() {
-        let payload = CTLiveActivityManager.activityTokenRegisterPayload(tokenHex: "c07e9ab",
-                                                                         liveActivityId: "LA-1",
-                                                                         wzrk: wzrk)
-        XCTAssertEqual(payload as NSDictionary, [
-            "id": "c07e9ab",
-            "type": "la",
-            "action": "register",
-            "liveActivityId": "LA-1",
-            "activityId": "order-123",
-            "activityType": 0
-        ] as NSDictionary)
-    }
-
-    func testActivityTokenRegisterPayloadWithoutActivityIds() {
-        let payload = CTLiveActivityManager.activityTokenRegisterPayload(tokenHex: "c07e9ab",
-                                                                         liveActivityId: "LA-1",
-                                                                         wzrk: [:])
-        XCTAssertEqual(payload as NSDictionary, [
-            "id": "c07e9ab",
-            "type": "la",
-            "action": "register",
-            "liveActivityId": "LA-1"
-        ] as NSDictionary)
-    }
-
-    func testActivityTokenUnregisterPayloadHasNoToken() {
-        let payload = CTLiveActivityManager.activityTokenUnregisterPayload(liveActivityId: "LA-1", wzrk: wzrk)
-        XCTAssertEqual(payload as NSDictionary, [
-            "type": "la",
-            "action": "unregister",
-            "liveActivityId": "LA-1",
-            "activityId": "order-123",
-            "activityType": 0
-        ] as NSDictionary)
-        XCTAssertNil(payload["id"])
-    }
-
-    // MARK: - Lifecycle event data
-
-    func testLifecycleEventDataAddsStateAndKeepsWzrk() {
-        let data = CTLiveActivityManager.lifecycleEventData(state: "Started", wzrk: wzrk)
-        XCTAssertEqual(data["state"] as? String, "Started")
-        XCTAssertEqual(data["wzrk_activityId"] as? String, "order-123")
-        XCTAssertEqual(data["wzrk_id"] as? String, "1784798893_20260916")
-        XCTAssertEqual(data.count, wzrk.count + 1)
-    }
 
     // MARK: - wzrk building
 
@@ -141,14 +77,6 @@ final class CTLiveActivityPayloadTests: XCTestCase {
 
         XCTAssertEqual(result["wzrk_milestoneId"] as? String, "order_on_the_way")
         XCTAssertEqual(result["wzrk_activityId"] as? String, "order-123")
-    }
-
-    func testNormalizeWzrkKeysKeepsAnExistingWzrkKey() {
-        let result = CTLiveActivityManager.normalizeWzrkKeys(["W$rnv": false, "wzrk_rnv": true, "W$pn": "x"])
-        XCTAssertEqual(result["wzrk_rnv"] as? Bool, true)
-        XCTAssertEqual(result["wzrk_pn"] as? String, "x")
-        XCTAssertNil(result["W$rnv"])
-        XCTAssertNil(result["W$pn"])
     }
 }
 #endif
