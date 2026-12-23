@@ -119,10 +119,6 @@
     return color;
 }
 
-+ (UIFont *)ct_scaledFont:(UIFont *)font forTextStyle:(UIFontTextStyle)textStyle {
-    return [self ct_scaledFont:font forTextStyle:textStyle compatibleWithTraitCollection:nil];
-}
-
 + (UIFont *)ct_scaledFont:(UIFont *)font forTextStyle:(UIFontTextStyle)textStyle compatibleWithTraitCollection:(UITraitCollection *)traitCollection {
     UIFontMetrics *metrics = [UIFontMetrics metricsForTextStyle:textStyle];
     CGFloat maximumPointSize = font.pointSize * CLTAP_MAX_TEXT_SCALE;
@@ -136,7 +132,7 @@
     if (!label.font) {
         return;
     }
-    label.font = [self ct_scaledFont:label.font forTextStyle:textStyle];
+    label.font = [self ct_scaledFont:label.font forTextStyle:textStyle compatibleWithTraitCollection:nil];
     label.adjustsFontForContentSizeCategory = YES;
 }
 

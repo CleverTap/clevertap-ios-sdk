@@ -6,7 +6,7 @@
 //
 
 #import <XCTest/XCTest.h>
-#import "CTUIUtils.h"
+#import "CTUIUtils+Tests.h"
 
 @interface CTUIUtilsTest : XCTestCase
 @end
