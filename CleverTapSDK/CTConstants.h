@@ -95,6 +95,7 @@ extern NSString *const kSessionId;
 #define CLTAP_HANDSHAKE_DOMAIN @"CleverTapHandshakeDomain"
 #define CLTAP_ENCRYPTION_IN_TRANSIT_ENABLED @"CleverTapEncryptionInTransitEnabled"
 #define CLTAP_BETA_LABEL @"CleverTapBeta"
+#define CLTAP_INAPP_FONT_SCALE_ENABLED @"CleverTapInAppFontScaleEnabled"
 #define CLTAP_SESSION_LENGTH_MINS 20
 #define CLTAP_SESSION_LAST_VC_TRAIL @"last_session_vc_trail"
 #define CLTAP_FB_DOB_DATE_FORMAT @"MM/dd/yyyy"
@@ -166,6 +167,7 @@ static const NSTimeInterval kCTInboxRefreshMinInterval = 300.0;
 #define CLTAP_DISCARDED_EVENT_JSON_KEY @"d_e"
 #define CLTAP_INAPP_CLOSE_IV_WIDTH 40
 #define CLTAP_MAX_TEXT_SCALE 2.0
+#define CLTAP_INAPP_FONT_SCALE_STYLE_ATTRIBUTE @"data-ct-font-scale"
 #define CLTAP_NOTIFICATION_ID_TAG @"wzrk_id"
 #define CLTAP_WZRK_ACCT_ID @"wzrk_acct_id"
 #define CLTAP_NOTIFICATION_PIVOT @"wzrk_pivot"

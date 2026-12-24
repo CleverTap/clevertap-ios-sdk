@@ -17,6 +17,7 @@
 @property (nonatomic, strong, readonly, nullable) NSString *handshakeDomain;
 @property (nonatomic, assign) BOOL encryptionInTransitEnabled;
 @property (nonatomic, readonly) CleverTapEncryptionLevel encryptionLevel;
+@property (nonatomic, assign, readonly) BOOL inAppFontScaleEnabled;
 
 + (instancetype _Nullable)sharedInstance;
 - (void)setCredentialsWithAccountID:(NSString * _Nonnull)accountID token:(NSString * _Nonnull)token region:(NSString * _Nullable)region;

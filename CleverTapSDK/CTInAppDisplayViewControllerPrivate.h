@@ -19,6 +19,7 @@
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong, readwrite) CTInAppNotification *notification;
 @property (nonatomic, assign) BOOL shouldPassThroughTouches;
+@property (nonatomic, assign) BOOL textScalingEnabled;
 
 - (void)showFromWindow:(BOOL)animated;
 - (void)handleNotificationDidShow;
@@ -39,6 +40,8 @@
 // Keeps room for at least one full line in the label, so text that runs out of space ends
 // with "..." instead of being cut through the middle. The room follows text size changes.
 - (void)keepFirstLineVisibleInLabel:(UILabel *)label;
+
+- (void)applyTextScaleToLabel:(UILabel *)label forTextStyle:(UIFontTextStyle)textStyle;
 
 - (void)announceInAppShown;
 

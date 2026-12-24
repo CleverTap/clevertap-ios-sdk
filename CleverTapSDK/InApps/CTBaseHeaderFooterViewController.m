@@ -125,7 +125,7 @@ typedef enum {
         self.titleLabel.backgroundColor = [UIColor clearColor];
         self.titleLabel.textColor = [CTUIUtils ct_colorWithHexString:self.notification.titleColor];
         self.titleLabel.text = self.notification.title;
-        [CTUIUtils ct_applyScaledFontToLabel:self.titleLabel forTextStyle:UIFontTextStyleHeadline];
+        [self applyTextScaleToLabel:self.titleLabel forTextStyle:UIFontTextStyleHeadline];
     }
     
     if (self.notification.message) {
@@ -134,7 +134,7 @@ typedef enum {
         self.bodyLabel.textColor = [CTUIUtils ct_colorWithHexString:self.notification.messageColor];
         self.bodyLabel.numberOfLines = 0;
         self.bodyLabel.text = self.notification.message;
-        [CTUIUtils ct_applyScaledFontToLabel:self.bodyLabel forTextStyle:UIFontTextStyleBody];
+        [self applyTextScaleToLabel:self.bodyLabel forTextStyle:UIFontTextStyleBody];
     }
 }
 

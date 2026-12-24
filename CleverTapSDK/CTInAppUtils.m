@@ -156,16 +156,34 @@ static NSDictionary<NSNumber *, NSString *> *_inAppActionTypeTypeToStringMap;
     return mutableParams;
 }
 
-+ (NSString *)htmlByAddingTextScale:(CGFloat)scale toHTML:(NSString *)html {
-    if (html.length == 0 || isnan(scale)) {
-        return html;
++ (NSString *)textScaleCSS:(CGFloat)scale {
+    if (isnan(scale)) {
+        return nil;
     }
     long percent = lround(MIN(scale, CLTAP_MAX_TEXT_SCALE) * 100.0);
     if (percent <= 100) {
+        return nil;
+    }
+    return [NSString stringWithFormat:@":root{--ct-font-scale:%g}html{font-size:%ld%%}", percent / 100.0, percent];
+}
+
++ (NSString *)javaScriptToApplyTextScale:(CGFloat)scale {
+    NSString *css = [self textScaleCSS:scale] ?: @"";
+    return [NSString stringWithFormat:@"(function(css){"
+            @"var tag=document.querySelector('style[%@]');"
+            @"if(!css){if(tag){tag.parentNode.removeChild(tag);}return;}"
+            @"if(!tag){tag=document.createElement('style');tag.setAttribute('%@','');"
+            @"var head=document.head||document.documentElement;head.insertBefore(tag,head.firstChild);}"
+            @"if(tag.textContent!==css){tag.textContent=css;}"
+            @"})('%@');", CLTAP_INAPP_FONT_SCALE_STYLE_ATTRIBUTE, CLTAP_INAPP_FONT_SCALE_STYLE_ATTRIBUTE, css];
+}
+
++ (NSString *)htmlByAddingTextScale:(CGFloat)scale toHTML:(NSString *)html {
+    NSString *css = [self textScaleCSS:scale];
+    if (html.length == 0 || !css) {
         return html;
     }
-    NSString *styleTag = [NSString stringWithFormat:@"<style>:root{--ct-font-scale:%g}html{font-size:%ld%%}</style>",
-                          percent / 100.0, percent];
+    NSString *styleTag = [NSString stringWithFormat:@"<style %@>%@</style>", CLTAP_INAPP_FONT_SCALE_STYLE_ATTRIBUTE, css];
     for (NSRegularExpression *regex in [self textScaleInsertionPoints]) {
         __block NSUInteger end = NSNotFound;
         [regex enumerateMatchesInString:html options:0 range:NSMakeRange(0, html.length)
