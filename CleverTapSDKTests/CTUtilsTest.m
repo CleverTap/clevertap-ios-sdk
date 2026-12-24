@@ -90,7 +90,26 @@
     NSData *data = [NSData dataWithBytes:"dummy token" length:11];
     NSString *tokenString = [CTUtils deviceTokenStringFromData:data];
     
-    XCTAssertNotNil(tokenString);
+    XCTAssertEqualObjects(tokenString, @"64756d6d7920746f6b656e");
+}
+
+- (void)test_deviceTokenStringFrom32ByteData {
+    unsigned char bytes[32];
+    for (int i = 0; i < 32; i++) bytes[i] = (unsigned char)(i * 7 + 1);
+    NSData *data = [NSData dataWithBytes:bytes length:32];
+    NSString *tokenString = [CTUtils deviceTokenStringFromData:data];
+
+    XCTAssertEqualObjects(tokenString, @"01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3da");
+}
+
+- (void)test_deviceTokenStringFromLongSimulatorData {
+    unsigned char bytes[80];
+    for (int i = 0; i < 80; i++) bytes[i] = 0xab;
+    NSData *data = [NSData dataWithBytes:bytes length:80];
+    NSString *tokenString = [CTUtils deviceTokenStringFromData:data];
+
+    XCTAssertEqual(tokenString.length, 160);
+    XCTAssertEqualObjects(tokenString, [@"" stringByPaddingToLength:160 withString:@"ab" startingAtIndex:0]);
 }
 
 - (void)test_toTwoPlaces{
