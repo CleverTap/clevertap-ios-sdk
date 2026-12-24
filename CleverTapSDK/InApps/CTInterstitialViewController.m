@@ -42,6 +42,7 @@
 - (void)viewDidLoad {
     [super viewDidLoad];
     [self layoutNotification];
+    [self keepContainerInsideSafeArea:self.containerView closeButton:self.closeButton];
 }
 
 - (void)viewDidDisappear:(BOOL)animated {
@@ -186,10 +187,7 @@
         self.titleLabel.backgroundColor = [UIColor clearColor];
         self.titleLabel.textColor = [CTUIUtils ct_colorWithHexString:self.notification.titleColor];
         self.titleLabel.text = self.notification.title;
-        if (@available(iOS 11.0, *)) {
-            self.titleLabel.font = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleHeadline] scaledFontForFont:self.titleLabel.font];
-            self.titleLabel.adjustsFontForContentSizeCategory = YES;
-        }
+        [CTUIUtils ct_applyScaledFontToLabel:self.titleLabel forTextStyle:UIFontTextStyleHeadline];
     }
     
     if (self.notification.message) {
@@ -197,11 +195,11 @@
         self.bodyLabel.backgroundColor = [UIColor clearColor];
         self.bodyLabel.textColor = [CTUIUtils ct_colorWithHexString:self.notification.messageColor];
         self.bodyLabel.text = self.notification.message;
-        if (@available(iOS 11.0, *)) {
-            self.bodyLabel.font = [[UIFontMetrics defaultMetrics] scaledFontForFont:self.bodyLabel.font];
-            self.bodyLabel.adjustsFontForContentSizeCategory = YES;
-        }
+        [CTUIUtils ct_applyScaledFontToLabel:self.bodyLabel forTextStyle:UIFontTextStyleBody];
     }
+    // At large text sizes a long title must not squeeze the message out of view.
+    [self keepFirstLineVisibleInLabel:self.titleLabel];
+    [self keepFirstLineVisibleInLabel:self.bodyLabel];
     
     self.firstButton.hidden = YES;
     self.secondButton.hidden = YES;

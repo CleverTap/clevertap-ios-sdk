@@ -165,6 +165,7 @@ static const NSTimeInterval kCTInboxRefreshMinInterval = 300.0;
 #define CLTAP_PE_VARIANTS_RESPONSE_KEY @"abVariantInfo"
 #define CLTAP_DISCARDED_EVENT_JSON_KEY @"d_e"
 #define CLTAP_INAPP_CLOSE_IV_WIDTH 40
+#define CLTAP_MAX_TEXT_SCALE 2.0
 #define CLTAP_NOTIFICATION_ID_TAG @"wzrk_id"
 #define CLTAP_WZRK_ACCT_ID @"wzrk_acct_id"
 #define CLTAP_NOTIFICATION_PIVOT @"wzrk_pivot"
@@ -410,6 +411,7 @@ static const NSInteger kCTNdFetchTypeMeta = 8;
 #define CLTAP_INAPP_HTML_TYPE @"custom-html"
 
 #define CLTAP_INAPP_TYPE @"type"
+#define CLTAP_INAPP_FORMAT @"format"
 #define CLTAP_INAPP_TEMPLATE_NAME @"templateName"
 #define CLTAP_INAPP_TEMPLATE_ID @"templateId"
 #define CLTAP_INAPP_TEMPLATE_DESCRIPTION @"templateDescription"

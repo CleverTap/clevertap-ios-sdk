@@ -1,6 +1,15 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+### [Version 7.9.2](https://github.com/CleverTap/clevertap-ios-sdk/releases/tag/7.9.2) (December 1, 2026)
+#### Changed
+- Advanced In-App Builder Interstitial (center) draws their overlay edge to edge, behind the status bar and the home indicator.
+- Advanced In-App Builder Footer now sits flush with the bottom edge of the screen instead of leaving room for the home indicator.
+
+#### Fixed
+- Fixes In-App layouts on foldable iPhones such as iPhone Duo to fit the active screen and avoid system UI. HTML In-Apps now resize correctly on rotation and unfolding, with close buttons positioned safely.
+- Fixes a bug where an Advanced In-App Builder Footer showed at a different height on iOS 26 and iOS 27.
+
 ### [Version 7.9.1](https://github.com/CleverTap/clevertap-ios-sdk/releases/tag/7.9.1) (October 30, 2026)
 #### Added
 - **Xcode 27 and iOS 27 support:** The SDK builds with Xcode 27 and runs on iOS 27, tvOS 27 and watchOS 27.

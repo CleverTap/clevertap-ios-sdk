@@ -184,6 +184,7 @@
 		3025F6904DAF1C7B6852E2C6 /* CTFileDownloader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 707CD80D477502D0CE91677F /* CTFileDownloader.swift */; };
 		3030225BA9AB94FACBE92C13 /* CTDispatchQueueManagerTest.m in Sources */ = {isa = PBXBuildFile; fileRef = 4F30C2F59E51A711189E774E /* CTDispatchQueueManagerTest.m */; };
 		31BABE240B3515D9472BCB67 /* CTLoggerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07A32E1BDC683BDA0963C6AD /* CTLoggerTests.swift */; };
+		CA11AB5E00010000000B0002 /* CTLiveActivityPayloadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA11AB5E00010000000B0001 /* CTLiveActivityPayloadTests.swift */; };
 		32394C1F29FA251E00956058 /* CTEventBuilderTest.m in Sources */ = {isa = PBXBuildFile; fileRef = 32394C1E29FA251E00956058 /* CTEventBuilderTest.m */; };
 		32394C2129FA264B00956058 /* CTPreferencesTest.m in Sources */ = {isa = PBXBuildFile; fileRef = 32394C2029FA264B00956058 /* CTPreferencesTest.m */; };
 		32394C2529FA272600956058 /* CTValidatorTest.m in Sources */ = {isa = PBXBuildFile; fileRef = 32394C2429FA272600956058 /* CTValidatorTest.m */; };
@@ -884,6 +885,7 @@
 		0797132E21A2F09A0011C9A3 /* CTSwipeView.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CTSwipeView.m; sourceTree = "<group>"; };
 		0797133821A309720011C9A3 /* CTCarouselImageView.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CTCarouselImageView.m; sourceTree = "<group>"; };
 		07A32E1BDC683BDA0963C6AD /* CTLoggerTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CTLoggerTests.swift; sourceTree = "<group>"; };
+		CA11AB5E00010000000B0001 /* CTLiveActivityPayloadTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CTLiveActivityPayloadTests.swift; sourceTree = "<group>"; };
 		07B94522219EA34300D4C542 /* CTInboxSimpleMessageCell.h */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.h; path = CTInboxSimpleMessageCell.h; sourceTree = "<group>"; };
 		07B94523219EA34300D4C542 /* CTInboxSimpleMessageCell.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = CTInboxSimpleMessageCell.m; sourceTree = "<group>"; };
 		07B94524219EA34300D4C542 /* CTInboxSimpleMessageCell~port.xib */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = file.xib; path = "CTInboxSimpleMessageCell~port.xib"; sourceTree = "<group>"; };
@@ -1383,6 +1385,7 @@
 		EF5A17EB3931F9CFBF51D10A /* CTValidationResultStack.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = CTValidationResultStack.swift; sourceTree = "<group>"; };
 		F1A2B3C4D5E6F7A8B9C0D1E2 /* InAppDataExtractorTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = InAppDataExtractorTests.swift; sourceTree = "<group>"; };
 		F281C3FD89B293DF67D40928 /* CTDataValidatorTest.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = CTDataValidatorTest.m; sourceTree = "<group>"; };
+		9E968E315D7D902E7552BCA0 /* CTUIUtils+Tests.h */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.h; path = "CTUIUtils+Tests.h"; sourceTree = "<group>"; };
 		F75D3C9A0DC6C5DB148739B5 /* CTUIUtilsTest.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = CTUIUtilsTest.m; sourceTree = "<group>"; };
 		F9356ED32487FE4600B4F507 /* CleverTapPushNotificationDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CleverTapPushNotificationDelegate.h; sourceTree = "<group>"; };
 		FA88FE3C12519A1823AF5285 /* CTIdentityRepoFactoryTest.m */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.c.objc; path = CTIdentityRepoFactoryTest.m; sourceTree = "<group>"; };
@@ -2151,6 +2154,7 @@
 				50D6621A698402B0EC7FDC72 /* CTSystemClockTests.m */,
 				90EA8490BDF49C5E1A996A34 /* CTKnownProfileFieldsTest.m */,
 				07A32E1BDC683BDA0963C6AD /* CTLoggerTests.swift */,
+				CA11AB5E00010000000B0001 /* CTLiveActivityPayloadTests.swift */,
 				D09A9B84887B9016376A6F7C /* CTRequestFactoryTest.m */,
 				A5858A0E994EC529904E271C /* CTMultiDelegateManagerTest.m */,
 				8524F613D3C5CBEBAEAB9BC3 /* DurationPartitionedInAppsTests.swift */,
@@ -2193,6 +2197,7 @@
 				66EFE13AB9558473A73BC740 /* CleverTapProductConfigTest.m */,
 				C13218D1018B2B052E92F7C1 /* CTSwizzleTest.m */,
 				F75D3C9A0DC6C5DB148739B5 /* CTUIUtilsTest.m */,
+				9E968E315D7D902E7552BCA0 /* CTUIUtils+Tests.h */,
 				763786ECB568A014D0214BE5 /* CTRequestSenderTest.m */,
 				99B1AC49C04A49DBF60E12E7 /* CTSessionManagerTests.swift */,
 				270613EECA7FEC509EE823C6 /* CTTimerResultTests.swift */,
@@ -3216,6 +3221,7 @@
 				50A56C7DA3C5A505E3EAA7F3 /* CTSystemClockTests.m in Sources */,
 				DC653C430A8402BC49CF8FF6 /* CTKnownProfileFieldsTest.m in Sources */,
 				31BABE240B3515D9472BCB67 /* CTLoggerTests.swift in Sources */,
+				CA11AB5E00010000000B0002 /* CTLiveActivityPayloadTests.swift in Sources */,
 				ED21D02E0336FA1255CDA6C0 /* CTRequestFactoryTest.m in Sources */,
 				7ACDCC2E32FD54E579929F45 /* CTMultiDelegateManagerTest.m in Sources */,
 				46A5042E615F1874527D10FB /* DurationPartitionedInAppsTests.swift in Sources */,
