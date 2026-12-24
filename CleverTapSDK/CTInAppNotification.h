@@ -6,40 +6,26 @@
 #import "CTCustomTemplateInAppData.h"
 #endif
 
-@interface CTInAppNotification : NSObject
-
 /*!
- @abstract How an in-app relates to the screen's safe areas - the strips the
- status bar, the Dynamic Island and the home indicator sit in.
-
- @discussion Sent at the root of the payload as `safeArea`.
+ @abstract How a full-screen in-app relates to the screen's safe areas.
+ @discussion Sent at the root of the in-app payload as `safeArea`.
  */
 typedef NS_ENUM(NSInteger, CTInAppSafeAreaMode) {
-    /*!
-     The SDK keeps the creative's elements clear of the system UI. The in-app
-     covers the whole screen, so its background colour or image still runs edge
-     to edge, and once the page has loaded the SDK checks whether any element
-     would sit under the status bar. If one would, it moves the creative's
-     element layer clear of it; the background layers are not moved. The
-     designer does not have to do anything. This is the default.
-     */
+    /*! The SDK moves the creative's element layer clear of the status bar when
+        an element would sit under it; the background still runs edge to edge.
+        The default, and what the designer gets without doing anything. */
     CTInAppSafeAreaModeContent = 0,
-    /*!
-     The creative does it. The SDK moves nothing, so whatever the creative
-     places at the very top of the screen ends up under the status bar. The SDK
-     publishes the bar sizes to the page as the CSS custom properties
-     --ct-safe-area-inset-top, -right, -bottom and -left, and the creative is
-     expected to use them, or to put things there deliberately.
-     */
+    /*! The creative does it: the SDK moves nothing and only publishes the bar
+        sizes as --ct-safe-area-inset-top / -right / -bottom / -left, which the
+        creative is expected to use. */
     CTInAppSafeAreaModeFull,
-    /*!
-     The safe areas are left to the system. The in-app is kept inside them at
-     the top and the bottom, so the status bar and the home indicator show as
-     the phone intends, and neither the creative's overlay nor its background
-     reaches into them.
-     */
+    /*! The in-app is kept inside the safe areas top and bottom, so the status
+        bar and home indicator show as the phone intends and neither the overlay
+        nor the background reaches into them. Portrait only. */
     CTInAppSafeAreaModeNone
 };
+
+@interface CTInAppNotification : NSObject
 
 @property (nonatomic, readonly) NSString *Id;
 @property (nonatomic, readonly) NSString *campaignId;
@@ -53,12 +39,9 @@ typedef NS_ENUM(NSInteger, CTInAppSafeAreaMode) {
 @property (nonatomic, readonly) BOOL tapOutsideDismiss;
 @property (nonatomic, readonly) BOOL swipeToDismiss;
 /*!
- @abstract How the in-app relates to the screen's safe areas.
-
- @discussion Sent at the root of the payload as `safeArea`. See
+ @abstract How the in-app relates to the screen's safe areas; see
  CTInAppSafeAreaMode. Missing, null or unrecognised means
- CTInAppSafeAreaModeContent, which is what every creative authored before the
- key expects.
+ CTInAppSafeAreaModeContent, which is what creatives authored before it expect.
  */
 @property (nonatomic, readonly) CTInAppSafeAreaMode safeArea;
 @property (nonatomic, readonly) int maxPerSession;

@@ -107,10 +107,9 @@
             self.tapOutsideDismiss = [tapOutside isKindOfClass:[NSNumber class]] ? [tapOutside boolValue] : YES;
             id swipeDismiss = jsonObject[CLTAP_INAPP_SWIPE_TO_DISMISS];
             self.swipeToDismiss = [swipeDismiss isKindOfClass:[NSNumber class]] ? [swipeDismiss boolValue] : YES;
-            // How the in-app relates to the safe areas. Anything other than a
-            // value this version knows - the key missing, an explicit null, or
-            // a mode added after this release - falls back to content, which is
-            // how every creative authored before the key behaves.
+            // Anything this version does not know - key missing, null, or a
+            // mode added later - falls back to content, which is how creatives
+            // authored before the key behave.
             self.safeArea = CTInAppSafeAreaModeContent;
             id safeArea = jsonObject[CLTAP_INAPP_SAFE_AREA];
             if ([safeArea isKindOfClass:[NSString class]]) {
