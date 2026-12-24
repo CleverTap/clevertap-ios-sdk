@@ -170,12 +170,12 @@ static NSDictionary<NSNumber *, NSString *> *_inAppActionTypeTypeToStringMap;
 + (NSString *)javaScriptToApplyTextScale:(CGFloat)scale {
     NSString *css = [self textScaleCSS:scale] ?: @"";
     return [NSString stringWithFormat:@"(function(css){"
-            @"var tag=null,styles=document.getElementsByTagName('style');"
-            @"for(var i=0;i<styles.length;i++){if(styles[i].textContent.indexOf(':root{--ct-font-scale:')===0){tag=styles[i];break;}}"
+            @"var tag=document.querySelector('style[%@]');"
             @"if(!css){if(tag){tag.parentNode.removeChild(tag);}return;}"
-            @"if(!tag){tag=document.createElement('style');var head=document.head||document.documentElement;head.insertBefore(tag,head.firstChild);}"
+            @"if(!tag){tag=document.createElement('style');tag.setAttribute('%@','');"
+            @"var head=document.head||document.documentElement;head.insertBefore(tag,head.firstChild);}"
             @"if(tag.textContent!==css){tag.textContent=css;}"
-            @"})('%@');", css];
+            @"})('%@');", CLTAP_INAPP_FONT_SCALE_STYLE_ATTRIBUTE, CLTAP_INAPP_FONT_SCALE_STYLE_ATTRIBUTE, css];
 }
 
 + (NSString *)htmlByAddingTextScale:(CGFloat)scale toHTML:(NSString *)html {
@@ -183,7 +183,7 @@ static NSDictionary<NSNumber *, NSString *> *_inAppActionTypeTypeToStringMap;
     if (html.length == 0 || !css) {
         return html;
     }
-    NSString *styleTag = [NSString stringWithFormat:@"<style>%@</style>", css];
+    NSString *styleTag = [NSString stringWithFormat:@"<style %@>%@</style>", CLTAP_INAPP_FONT_SCALE_STYLE_ATTRIBUTE, css];
     for (NSRegularExpression *regex in [self textScaleInsertionPoints]) {
         __block NSUInteger end = NSNotFound;
         [regex enumerateMatchesInString:html options:0 range:NSMakeRange(0, html.length)

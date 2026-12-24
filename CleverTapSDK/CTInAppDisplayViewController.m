@@ -1,7 +1,6 @@
 #import "CTInAppDisplayViewController.h"
 #import "CTInAppDisplayViewControllerPrivate.h"
 #import "CTUIUtils.h"
-#import "CTPlistInfo.h"
 
 @implementation CTInAppPassThroughWindow
 
@@ -54,12 +53,8 @@
     [self updateFirstLineConstraints];
 }
 
-- (BOOL)textScalingEnabled {
-    return [CTPlistInfo sharedInstance].inAppFontScaleEnabled;
-}
-
 - (void)applyTextScaleToLabel:(UILabel *)label forTextStyle:(UIFontTextStyle)textStyle {
-    if (![self textScalingEnabled]) {
+    if (!self.textScalingEnabled) {
         return;
     }
     [CTUIUtils ct_applyScaledFontToLabel:label forTextStyle:textStyle];
@@ -244,6 +239,7 @@
     self = [super init];
     if (self) {
         _notification = notification;
+        _textScalingEnabled = YES;
         if (@available(iOS 13, tvOS 13.0, *)) {
             [[NSNotificationCenter defaultCenter] addObserver:self
                                                      selector:@selector(sceneDidActivate:) name:UISceneDidActivateNotification

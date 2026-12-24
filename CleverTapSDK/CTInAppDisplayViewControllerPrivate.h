@@ -19,6 +19,7 @@
 @property (nonatomic, strong) UIWindow *window;
 @property (nonatomic, strong, readwrite) CTInAppNotification *notification;
 @property (nonatomic, assign) BOOL shouldPassThroughTouches;
+@property (nonatomic, assign) BOOL textScalingEnabled;
 
 - (void)showFromWindow:(BOOL)animated;
 - (void)handleNotificationDidShow;
@@ -40,7 +41,6 @@
 // with "..." instead of being cut through the middle. The room follows text size changes.
 - (void)keepFirstLineVisibleInLabel:(UILabel *)label;
 
-- (BOOL)textScalingEnabled;
 - (void)applyTextScaleToLabel:(UILabel *)label forTextStyle:(UIFontTextStyle)textStyle;
 
 - (void)announceInAppShown;

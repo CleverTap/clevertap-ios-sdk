@@ -128,7 +128,7 @@ typedef enum {
 - (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
     [super traitCollectionDidChange:previousTraitCollection];
     UIContentSizeCategory current = self.traitCollection.preferredContentSizeCategory;
-    if (!webView || self.notification.url || ![self textScalingEnabled] || current.length == 0 ||
+    if (!webView || self.notification.url || !self.textScalingEnabled || current.length == 0 ||
         [current isEqualToString:UIContentSizeCategoryUnspecified] ||
         [current isEqualToString:previousTraitCollection.preferredContentSizeCategory]) {
         return;
@@ -156,7 +156,7 @@ typedef enum {
         webView.navigationDelegate = nil;
     } else{
         NSString *html = self.notification.html;
-        if ([self textScalingEnabled]) {
+        if (self.textScalingEnabled) {
             CGFloat textScale = [CTUIUtils ct_textScaleCompatibleWithTraitCollection:nil];
             html = [CTInAppUtils htmlByAddingTextScale:textScale toHTML:html];
         }

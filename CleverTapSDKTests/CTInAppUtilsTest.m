@@ -146,24 +146,24 @@ static NSString *const kPage = @"<html><head><title>T</title></head><body><p>Hi<
 
 - (void)test_htmlByAddingTextScale_largerSize_addsTagRightAfterHead {
     NSString *result = [CTInAppUtils htmlByAddingTextScale:1.5 toHTML:kPage];
-    XCTAssertEqualObjects(result, @"<html><head><style>:root{--ct-font-scale:1.5}html{font-size:150%}</style>"
+    XCTAssertEqualObjects(result, @"<html><head><style data-ct-font-scale>:root{--ct-font-scale:1.5}html{font-size:150%}</style>"
                                   @"<title>T</title></head><body><p>Hi</p></body></html>");
 }
 
 - (void)test_htmlByAddingTextScale_roundsToWholePercent {
     NSString *result = [CTInAppUtils htmlByAddingTextScale:1.8235 toHTML:@"<head></head>"];
-    XCTAssertEqualObjects(result, @"<head><style>:root{--ct-font-scale:1.82}html{font-size:182%}</style></head>");
+    XCTAssertEqualObjects(result, @"<head><style data-ct-font-scale>:root{--ct-font-scale:1.82}html{font-size:182%}</style></head>");
 }
 
 - (void)test_htmlByAddingTextScale_capsAtTwice {
-    NSString *capped = @"<head><style>:root{--ct-font-scale:2}html{font-size:200%}</style></head>";
+    NSString *capped = @"<head><style data-ct-font-scale>:root{--ct-font-scale:2}html{font-size:200%}</style></head>";
     XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:2.0 toHTML:@"<head></head>"], capped);
     XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:2.5 toHTML:@"<head></head>"], capped);
     XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:4.0 toHTML:@"<head></head>"], capped);
 }
 
 - (void)test_htmlByAddingTextScale_matchesAnyHeadTagButNotHeader {
-    NSString *tag = @"<style>:root{--ct-font-scale:1.5}html{font-size:150%}</style>";
+    NSString *tag = @"<style data-ct-font-scale>:root{--ct-font-scale:1.5}html{font-size:150%}</style>";
     XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<HTML><HEAD></HEAD></HTML>"],
                           ([NSString stringWithFormat:@"<HTML><HEAD>%@</HEAD></HTML>", tag]));
     XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<head lang=\"en\"><meta charset=\"utf-8\"></head>"],
@@ -178,23 +178,23 @@ static NSString *const kPage = @"<html><head><title>T</title></head><body><p>Hi<
 
 - (void)test_htmlByAddingTextScale_onlyFirstHead {
     NSString *result = [CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<head></head><head></head>"];
-    XCTAssertEqual([result componentsSeparatedByString:@"<style>"].count, 2u);
-    XCTAssertTrue([result hasPrefix:@"<head><style>"]);
+    XCTAssertEqual([result componentsSeparatedByString:@"<style data-ct-font-scale>"].count, 2u);
+    XCTAssertTrue([result hasPrefix:@"<head><style data-ct-font-scale>"]);
 }
 
 - (void)test_htmlByAddingTextScale_noHead_addsTagAfterHtml {
     NSString *result = [CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<!doctype html><html lang=\"en\"><body>Hi</body></html>"];
-    XCTAssertEqualObjects(result, @"<!doctype html><html lang=\"en\"><style>:root{--ct-font-scale:1.5}html{font-size:150%}</style>"
+    XCTAssertEqualObjects(result, @"<!doctype html><html lang=\"en\"><style data-ct-font-scale>:root{--ct-font-scale:1.5}html{font-size:150%}</style>"
                                   @"<body>Hi</body></html>");
 }
 
 - (void)test_htmlByAddingTextScale_onlyDoctype_addsTagAfterDoctype {
     NSString *result = [CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"\n<!DOCTYPE html><p>Hi</p>"];
-    XCTAssertEqualObjects(result, @"\n<!DOCTYPE html><style>:root{--ct-font-scale:1.5}html{font-size:150%}</style><p>Hi</p>");
+    XCTAssertEqualObjects(result, @"\n<!DOCTYPE html><style data-ct-font-scale>:root{--ct-font-scale:1.5}html{font-size:150%}</style><p>Hi</p>");
 }
 
 - (void)test_htmlByAddingTextScale_skipsHeadInCommentsAndScripts {
-    NSString *tag = @"<style>:root{--ct-font-scale:1.5}html{font-size:150%}</style>";
+    NSString *tag = @"<style data-ct-font-scale>:root{--ct-font-scale:1.5}html{font-size:150%}</style>";
     NSString *commented = @"<!-- copied from <head> --><html><head></head></html>";
     XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:commented],
                           ([NSString stringWithFormat:@"<!-- copied from <head> --><html><head>%@</head></html>", tag]));
@@ -204,7 +204,7 @@ static NSString *const kPage = @"<html><head><title>T</title></head><body><p>Hi<
 }
 
 - (void)test_htmlByAddingTextScale_commentOrBOMBeforeDoctype_addsTagAfterDoctype {
-    NSString *tag = @"<style>:root{--ct-font-scale:1.5}html{font-size:150%}</style>";
+    NSString *tag = @"<style data-ct-font-scale>:root{--ct-font-scale:1.5}html{font-size:150%}</style>";
     XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<!-- built --><!DOCTYPE html><p>Hi</p>"],
                           ([NSString stringWithFormat:@"<!-- built --><!DOCTYPE html>%@<p>Hi</p>", tag]));
     XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"﻿<!doctype html><p>Hi</p>"],
@@ -213,12 +213,12 @@ static NSString *const kPage = @"<html><head><title>T</title></head><body><p>Hi<
 
 - (void)test_htmlByAddingTextScale_unclosedCommentHidesEverything_addsTagAtStart {
     XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<!-- <head><p>Hi</p>"],
-                          @"<style>:root{--ct-font-scale:1.5}html{font-size:150%}</style><!-- <head><p>Hi</p>");
+                          @"<style data-ct-font-scale>:root{--ct-font-scale:1.5}html{font-size:150%}</style><!-- <head><p>Hi</p>");
 }
 
 - (void)test_htmlByAddingTextScale_noTags_addsTagAtStart {
     NSString *result = [CTInAppUtils htmlByAddingTextScale:1.5 toHTML:@"<p>Hi</p>"];
-    XCTAssertEqualObjects(result, @"<style>:root{--ct-font-scale:1.5}html{font-size:150%}</style><p>Hi</p>");
+    XCTAssertEqualObjects(result, @"<style data-ct-font-scale>:root{--ct-font-scale:1.5}html{font-size:150%}</style><p>Hi</p>");
 }
 
 - (void)test_htmlByAddingTextScale_emptyOrNilHTML {
@@ -231,6 +231,13 @@ static NSString *const kPage = @"<html><head><title>T</title></head><body><p>Hi<
 - (void)test_javaScriptToApplyTextScale_largerSize_passesTheSameCSSAsTheTag {
     XCTAssertTrue([[CTInAppUtils javaScriptToApplyTextScale:1.5] hasSuffix:@"})(':root{--ct-font-scale:1.5}html{font-size:150%}');"]);
     XCTAssertTrue([[CTInAppUtils javaScriptToApplyTextScale:4.0] hasSuffix:@"})(':root{--ct-font-scale:2}html{font-size:200%}');"]);
+}
+
+- (void)test_javaScriptToApplyTextScale_findsTheTagByItsMarker {
+    NSString *js = [CTInAppUtils javaScriptToApplyTextScale:1.5];
+    XCTAssertTrue([js containsString:@"document.querySelector('style[data-ct-font-scale]')"]);
+    XCTAssertTrue([js containsString:@"tag.setAttribute('data-ct-font-scale','')"]);
+    XCTAssertFalse([js containsString:@"indexOf"]);
 }
 
 - (void)test_javaScriptToApplyTextScale_defaultOrSmallerSize_passesNoCSS {
