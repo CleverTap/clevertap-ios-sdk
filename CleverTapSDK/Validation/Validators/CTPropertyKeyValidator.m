@@ -6,7 +6,13 @@
 //
 
 #import "CTPropertyKeyValidator.h"
-#import "CTValidationResult.h"
+#import "CTValidationConfig.h" // CTValidationErrorCode (previously reached via CTValidationResult.h)
+// CTValidationResult (and the CTValidationOutcome/CTDropReason enums) are Swift now.
+#if __has_include(<CleverTapSDK/CleverTapSDK-Swift.h>)
+#import <CleverTapSDK/CleverTapSDK-Swift.h>
+#elif __has_include("CleverTapSDK-Swift.h")
+#import "CleverTapSDK-Swift.h"
+#endif
 
 @interface CTPropertyKeyValidator ()
 @end

@@ -7,7 +7,7 @@
 //
 
 #import <Foundation/Foundation.h>
-#import "CTValidationResult.h"
+@class CTValidationResult;
 #import "CleverTapInstanceConfig.h"
 
 @interface CTValidationResultStack : NSObject

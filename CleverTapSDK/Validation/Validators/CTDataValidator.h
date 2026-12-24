@@ -7,7 +7,7 @@
 
 #import <Foundation/Foundation.h>
 #import "CTValidationConfig.h"
-#import "CTValidationResult.h"
+@class CTValidationResult;
 
 NS_ASSUME_NONNULL_BEGIN
 

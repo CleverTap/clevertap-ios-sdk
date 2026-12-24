@@ -8,7 +8,13 @@
 
 #import <XCTest/XCTest.h>
 #import "CTValidationConfig.h"
-#import "CTValidationResult.h"
+// CTValidationResult is Swift now: class + CTValidationOutcome/CTDropReason come from the generated
+// header; CTValidationConfig.h provides CTValidationErrorCode (previously via CTValidationResult.h).
+#if __has_include(<CleverTapSDK/CleverTapSDK-Swift.h>)
+#import <CleverTapSDK/CleverTapSDK-Swift.h>
+#elif __has_include("CleverTapSDK-Swift.h")
+#import "CleverTapSDK-Swift.h"
+#endif
 #import "CTEventNameValidator.h"
 #import "CTPropertyKeyValidator.h"
 #import "CTDataValidator.h"

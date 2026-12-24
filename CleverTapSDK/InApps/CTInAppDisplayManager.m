@@ -17,7 +17,6 @@
 #import "CTInAppFCManager.h"
 #import "CTDeviceInfo.h"
 #import "CTEventBuilder.h"
-#import "CTValidationResult.h"
 #import "CTUtils.h"
 #import "CTUIUtils.h"
 #import "CleverTapURLDelegate.h"
