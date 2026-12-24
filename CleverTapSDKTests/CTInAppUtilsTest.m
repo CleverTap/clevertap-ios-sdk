@@ -226,4 +226,17 @@ static NSString *const kPage = @"<html><head><title>T</title></head><body><p>Hi<
     XCTAssertEqualObjects([CTInAppUtils htmlByAddingTextScale:2.0 toHTML:@""], @"");
 }
 
+#pragma mark - javaScriptToApplyTextScale:
+
+- (void)test_javaScriptToApplyTextScale_largerSize_passesTheSameCSSAsTheTag {
+    XCTAssertTrue([[CTInAppUtils javaScriptToApplyTextScale:1.5] hasSuffix:@"})(':root{--ct-font-scale:1.5}html{font-size:150%}');"]);
+    XCTAssertTrue([[CTInAppUtils javaScriptToApplyTextScale:4.0] hasSuffix:@"})(':root{--ct-font-scale:2}html{font-size:200%}');"]);
+}
+
+- (void)test_javaScriptToApplyTextScale_defaultOrSmallerSize_passesNoCSS {
+    XCTAssertTrue([[CTInAppUtils javaScriptToApplyTextScale:1.0] hasSuffix:@"})('');"]);
+    XCTAssertTrue([[CTInAppUtils javaScriptToApplyTextScale:0.82] hasSuffix:@"})('');"]);
+    XCTAssertTrue([[CTInAppUtils javaScriptToApplyTextScale:NAN] hasSuffix:@"})('');"]);
+}
+
 @end

@@ -1,6 +1,7 @@
 #import "CTInAppDisplayViewController.h"
 #import "CTInAppDisplayViewControllerPrivate.h"
 #import "CTUIUtils.h"
+#import "CTPlistInfo.h"
 
 @implementation CTInAppPassThroughWindow
 
@@ -51,6 +52,17 @@
     [super viewWillLayoutSubviews];
     [self pinContentToHorizontalSafeArea];
     [self updateFirstLineConstraints];
+}
+
+- (BOOL)textScalingEnabled {
+    return [CTPlistInfo sharedInstance].inAppFontScaleEnabled;
+}
+
+- (void)applyTextScaleToLabel:(UILabel *)label forTextStyle:(UIFontTextStyle)textStyle {
+    if (![self textScalingEnabled]) {
+        return;
+    }
+    [CTUIUtils ct_applyScaledFontToLabel:label forTextStyle:textStyle];
 }
 
 - (void)keepFirstLineVisibleInLabel:(UILabel *)label {
@@ -594,7 +606,7 @@ API_AVAILABLE(ios(13.0), tvos(13.0)) {
     // Titles keep their scaled size and end with "..." only when they don't fit.
     buttonView.titleLabel.adjustsFontSizeToFitWidth = NO;
     buttonView.titleLabel.lineBreakMode = NSLineBreakByTruncatingTail;
-    [CTUIUtils ct_applyScaledFontToLabel:buttonView.titleLabel forTextStyle:UIFontTextStyleBody];
+    [self applyTextScaleToLabel:buttonView.titleLabel forTextStyle:UIFontTextStyleBody];
     buttonView.hidden = NO;
     if (_notification.inAppType != CTInAppTypeHeader && _notification.inAppType != CTInAppTypeFooter) {
         buttonView.layer.borderWidth = 1.0f;

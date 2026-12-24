@@ -131,7 +131,7 @@
         self.titleLabel.backgroundColor = [UIColor clearColor];
         self.titleLabel.textColor = [CTUIUtils ct_colorWithHexString:self.notification.titleColor];
         self.titleLabel.text = self.notification.title;
-        [CTUIUtils ct_applyScaledFontToLabel:self.titleLabel forTextStyle:UIFontTextStyleHeadline];
+        [self applyTextScaleToLabel:self.titleLabel forTextStyle:UIFontTextStyleHeadline];
     }
     
     if (self.notification.message) {
@@ -140,7 +140,7 @@
         self.bodyLabel.textColor = [CTUIUtils ct_colorWithHexString:self.notification.messageColor];
         self.bodyLabel.numberOfLines = 0;
         self.bodyLabel.text = self.notification.message;
-        [CTUIUtils ct_applyScaledFontToLabel:self.bodyLabel forTextStyle:UIFontTextStyleBody];
+        [self applyTextScaleToLabel:self.bodyLabel forTextStyle:UIFontTextStyleBody];
     }
     // At large text sizes a long title must not squeeze the message out of view.
     [self keepFirstLineVisibleInLabel:self.titleLabel];

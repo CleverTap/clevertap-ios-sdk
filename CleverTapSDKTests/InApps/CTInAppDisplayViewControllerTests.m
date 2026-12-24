@@ -17,9 +17,12 @@
 #import "CTPiPWindowController.h"
 #import "CTInAppHTMLViewController.h"
 #import "CTInAppUtils.h"
+#import "CTPlistInfo.h"
 #import "CTCoverViewController.h"
 #import "CTInterstitialViewController.h"
 #import "CTHalfInterstitialViewController.h"
+#import "CTHeaderViewController.h"
+#import "CTFooterViewController.h"
 
 // Implemented in CTPiPPayloadModel.m, not declared in its header.
 @interface CTPiPConfigModel (PiPTests)
@@ -51,6 +54,7 @@
 @interface CTInAppDisplayViewController (TextScalingTests)
 - (UIButton *)setupViewForButton:(UIButton *)buttonView withData:(CTNotificationButton *)button withIndex:(NSInteger)index;
 - (void)keepFirstLineVisibleInLabel:(UILabel *)label;
+- (void)applyTextScaleToLabel:(UILabel *)label forTextStyle:(UIFontTextStyle)textStyle;
 @end
 
 // These load the iPhone landscape xib whatever the simulator's orientation is.
@@ -165,11 +169,64 @@
 
 - (void)tearDown {
     self.viewController = nil;
+    [self setInAppFontScaleEnabled:YES];
 
     [super tearDown];
 }
 
+- (void)setInAppFontScaleEnabled:(BOOL)enabled {
+    [[CTPlistInfo sharedInstance] setValue:@(enabled) forKey:@"inAppFontScaleEnabled"];
+}
+
 #pragma mark Button text scaling Tests
+
+- (void)testFontScaleFlagOffKeepsLabelAndButtonFontsFixed {
+    [self setInAppFontScaleEnabled:NO];
+    UILabel *label = [[UILabel alloc] init];
+    label.font = [UIFont systemFontOfSize:20];
+    [self.viewController applyTextScaleToLabel:label forTextStyle:UIFontTextStyleBody];
+    XCTAssertEqual(label.font.pointSize, 20);
+    XCTAssertFalse(label.adjustsFontForContentSizeCategory);
+
+    CTNotificationButton *data = [[CTNotificationButton alloc] initWithJSON:@{ @"text": @"Shop" }];
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.titleLabel.font = [UIFont systemFontOfSize:22];
+    [self.viewController setupViewForButton:button withData:data withIndex:0];
+    XCTAssertEqual(button.titleLabel.font.pointSize, 22);
+    XCTAssertFalse(button.titleLabel.adjustsFontForContentSizeCategory);
+    XCTAssertEqual(button.titleLabel.lineBreakMode, NSLineBreakByTruncatingTail);
+}
+
+- (void)testFontScaleFlagOnScalesLabelFontsUpToTwice {
+    UILabel *label = [[UILabel alloc] init];
+    label.font = [UIFont systemFontOfSize:20];
+    [self.viewController applyTextScaleToLabel:label forTextStyle:UIFontTextStyleBody];
+    XCTAssertTrue(label.adjustsFontForContentSizeCategory);
+    XCTAssertEqualWithAccuracy(label.font.pointSize, 20 * [CTUIUtils ct_textScaleCompatibleWithTraitCollection:nil], 0.6);
+    XCTAssertLessThanOrEqual(label.font.pointSize, 40.01);
+}
+
+- (void)testFontScaleFlagAppliesToEveryNativeTemplate {
+    NSDictionary *cases = @{ @"cover": [CTCoverViewControllerPhoneLandscape class],
+                             @"interstitial": [CTInterstitialViewControllerPhoneLandscape class],
+                             @"half-interstitial": [CTHalfInterstitialViewControllerPhoneLandscape class],
+                             @"header-template": [CTHeaderViewController class],
+                             @"footer-template": [CTFooterViewController class] };
+    for (NSNumber *enabled in @[ @NO, @YES ]) {
+        [self setInAppFontScaleEnabled:enabled.boolValue];
+        for (NSString *type in cases) {
+            CTInAppDisplayViewController *controller = [self laidOutController:cases[type]
+                                                                          json:[self inAppOfType:type title:@"Title" buttonTexts:@[ @"Shop" ]]
+                                                                          size:CGSizeMake(874, 402)];
+            for (NSString *key in @[ @"titleLabel", @"bodyLabel" ]) {
+                UILabel *label = [controller valueForKey:key];
+                XCTAssertEqual(label.adjustsFontForContentSizeCategory, enabled.boolValue, @"%@ %@ %@", type, key, enabled);
+            }
+            UIButton *button = [controller valueForKey:@"firstButton"];
+            XCTAssertEqual(button.titleLabel.adjustsFontForContentSizeCategory, enabled.boolValue, @"%@ button %@", type, enabled);
+        }
+    }
+}
 
 - (void)testSetupViewForButtonTruncatesWithoutShrinking {
     CTNotificationButton *data = [[CTNotificationButton alloc] initWithJSON:@{ @"text": @"A very long button title that will not fit" }];
@@ -348,6 +405,131 @@
         XCTAssertEqualWithAccuracy(parts.firstObject.doubleValue, 16.0, 0.01, @"%@", result);
         XCTAssertEqualObjects(parts.lastObject, @"", @"%@", result);
     }
+}
+
+- (CTInAppHTMLViewController *)textSizeControllerWithHTML:(NSString *)html {
+    NSDictionary *inApp = @{ @"ti": @1, @"format": @"custom-html", @"d": @{ @"html": html },
+                             @"w": @{ @"pos": @"c", @"xp": @90, @"yp": @85, @"dk": @NO, @"sc": @YES } };
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
+    XCTAssertNil(notification.error);
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
+    CTInAppHTMLViewController *controller = [[CTInAppHTMLViewController alloc] initWithNotification:notification config:config];
+    [controller loadViewIfNeeded];
+    return controller;
+}
+
+- (BOOL)canOverrideTraits {
+    if (@available(iOS 17.0, *)) {
+        return YES;
+    }
+    return NO;
+}
+
+- (void)changeTextSizeOf:(CTInAppHTMLViewController *)controller to:(UIContentSizeCategory)category {
+    if (@available(iOS 17.0, *)) {
+        controller.traitOverrides.preferredContentSizeCategory = category;
+        [controller updateTraitsIfNeeded];
+    }
+}
+
+- (double)rootSizeForCategory:(UIContentSizeCategory)category {
+    UITraitCollection *traits = category ? [UITraitCollection traitCollectionWithPreferredContentSizeCategory:category] : nil;
+    long percent = lround(MIN([CTUIUtils ct_textScaleCompatibleWithTraitCollection:traits], CLTAP_MAX_TEXT_SCALE) * 100.0);
+    return percent > 100 ? 16.0 * percent / 100.0 : 16.0;
+}
+
+- (NSArray<NSString *> *)textSizeInWebView:(WKWebView *)webView until:(BOOL (^)(double size))done {
+    NSString *js = @"document.getElementById('p') ? parseFloat(getComputedStyle(document.getElementById('p')).fontSize) + '|' + "
+                   @"getComputedStyle(document.documentElement).getPropertyValue('--ct-font-scale').trim() + '|' + "
+                   @"Array.prototype.filter.call(document.getElementsByTagName('style'), function (s) { "
+                   @"return s.textContent.indexOf(':root{--ct-font-scale:') === 0; }).length : ''";
+    NSString *result = [self resultOfJS:js inWebView:webView until:^BOOL(NSString *value) {
+        NSArray<NSString *> *parts = [value componentsSeparatedByString:@"|"];
+        return parts.count == 3 && done(parts.firstObject.doubleValue);
+    }];
+    return [result componentsSeparatedByString:@"|"];
+}
+
+- (void)testHTMLInAppTextFollowsATextSizeChangeWhileOpen {
+    XCTSkipUnless([self canOverrideTraits]);
+    NSString *html = @"<html><head><style>p{font-size:1rem}</style></head><body><p id='p'>Text</p></body></html>";
+    CTInAppHTMLViewController *controller = [self textSizeControllerWithHTML:html];
+    WKWebView *webView = (WKWebView *)[controller.view viewWithTag:188293];
+    XCTAssertTrue([webView isKindOfClass:[WKWebView class]]);
+    NSArray<NSString *> *loaded = [self textSizeInWebView:webView until:^BOOL(double size) { return size > 0; }];
+    XCTAssertEqual(loaded.count, 3u, @"%@", loaded);
+
+    NSArray<UIContentSizeCategory> *steps = @[ UIContentSizeCategoryAccessibilityExtraExtraExtraLarge,
+                                               UIContentSizeCategoryAccessibilityLarge,
+                                               UIContentSizeCategoryLarge,
+                                               UIContentSizeCategoryAccessibilityExtraLarge ];
+    for (UIContentSizeCategory category in steps) {
+        [self changeTextSizeOf:controller to:category];
+        double expected = [self rootSizeForCategory:category];
+        NSArray<NSString *> *parts = [self textSizeInWebView:webView until:^BOOL(double size) { return fabs(size - expected) < 0.01; }];
+        XCTAssertEqual(parts.count, 3u, @"%@ %@", category, parts);
+        XCTAssertEqualWithAccuracy(parts[0].doubleValue, expected, 0.01, @"%@ %@", category, parts);
+        if (expected > 16.0) {
+            XCTAssertEqualWithAccuracy(parts[1].doubleValue, expected / 16.0, 0.001, @"%@ %@", category, parts);
+            XCTAssertEqualObjects(parts[2], @"1", @"%@ %@", category, parts);
+        } else {
+            XCTAssertEqualObjects(parts[1], @"", @"%@ %@", category, parts);
+            XCTAssertEqualObjects(parts[2], @"0", @"%@ %@", category, parts);
+        }
+    }
+}
+
+- (void)testHTMLInAppTextSizeChangeKeepsThePageRootSizeRule {
+    NSString *html = @"<html><head><style>html{font-size:10px}p{font-size:1rem;margin:calc(1px * var(--ct-font-scale, 1))}</style></head>"
+                     @"<body><p id='p'>Text</p></body></html>";
+    XCTSkipUnless([self canOverrideTraits]);
+    CTInAppHTMLViewController *controller = [self textSizeControllerWithHTML:html];
+    WKWebView *webView = (WKWebView *)[controller.view viewWithTag:188293];
+    [self textSizeInWebView:webView until:^BOOL(double size) { return size > 0; }];
+
+    [self changeTextSizeOf:controller to:UIContentSizeCategoryLarge];
+    [self changeTextSizeOf:controller to:UIContentSizeCategoryAccessibilityExtraExtraExtraLarge];
+    NSString *margin = [self resultOfJS:@"getComputedStyle(document.getElementById('p')).marginTop" inWebView:webView
+                                  until:^BOOL(NSString *value) { return [value isEqualToString:@"2px"]; }];
+    XCTAssertEqualObjects(margin, @"2px");
+    NSArray<NSString *> *parts = [self textSizeInWebView:webView until:^BOOL(double size) { return size > 0; }];
+    XCTAssertEqualWithAccuracy(parts[0].doubleValue, 10.0, 0.01, @"%@", parts);
+    XCTAssertEqualObjects(parts[1], @"2", @"%@", parts);
+}
+
+- (void)testHTMLInAppFontScaleFlagOffAddsNoTagAndIgnoresTextSizeChanges {
+    XCTSkipUnless([self canOverrideTraits]);
+    [self setInAppFontScaleEnabled:NO];
+    NSString *html = @"<html><head><style>p{font-size:1rem}</style></head><body><p id='p'>Text</p></body></html>";
+    CTInAppHTMLViewController *controller = [self textSizeControllerWithHTML:html];
+    WKWebView *webView = (WKWebView *)[controller.view viewWithTag:188293];
+    NSArray<NSString *> *loaded = [self textSizeInWebView:webView until:^BOOL(double size) { return size > 0; }];
+    XCTAssertEqualObjects(loaded, (@[ @"16", @"", @"0" ]));
+
+    for (UIContentSizeCategory category in @[ UIContentSizeCategoryAccessibilityLarge, UIContentSizeCategoryAccessibilityExtraExtraExtraLarge ]) {
+        [self changeTextSizeOf:controller to:category];
+        [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+        NSArray<NSString *> *parts = [self textSizeInWebView:webView until:^BOOL(double size) { return size > 0; }];
+        XCTAssertEqualObjects(parts, (@[ @"16", @"", @"0" ]), @"%@", category);
+    }
+}
+
+- (void)testHTMLInAppIgnoresATraitChangeWithTheSameTextSize {
+    NSString *html = @"<html><head><style>p{font-size:1rem}</style></head><body><p id='p'>Text</p></body></html>";
+    CTInAppHTMLViewController *controller = [self textSizeControllerWithHTML:html];
+    WKWebView *webView = (WKWebView *)[controller.view viewWithTag:188293];
+    [self textSizeInWebView:webView until:^BOOL(double size) { return size > 0; }];
+    [webView evaluateJavaScript:@"var t = Array.prototype.find.call(document.getElementsByTagName('style'), function (s) { "
+                                @"return s.textContent.indexOf(':root{--ct-font-scale:') === 0; });"
+                                @"if (!t) { t = document.createElement('style'); document.head.insertBefore(t, document.head.firstChild); }"
+                                @"t.textContent = ':root{--ct-font-scale:3}html{font-size:300%}';"
+              completionHandler:nil];
+    [self textSizeInWebView:webView until:^BOOL(double size) { return fabs(size - 48.0) < 0.01; }];
+
+    [controller traitCollectionDidChange:controller.traitCollection];
+    [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+    NSArray<NSString *> *parts = [self textSizeInWebView:webView until:^BOOL(double size) { return size > 0; }];
+    XCTAssertEqualWithAccuracy(parts[0].doubleValue, 48.0, 0.01, @"%@", parts);
 }
 
 - (void)testKeepFirstLineVisibleForgetsLabelsFromAnOldLayout {

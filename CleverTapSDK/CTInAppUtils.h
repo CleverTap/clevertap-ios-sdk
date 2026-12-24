@@ -42,5 +42,6 @@ typedef NS_ENUM(NSUInteger, CTInAppActionType){
 + (NSMutableDictionary * _Nonnull)getParametersFromURL:(NSString * _Nonnull)url;
 
 + (NSString * _Nullable)htmlByAddingTextScale:(CGFloat)scale toHTML:(NSString * _Nullable)html;
++ (NSString * _Nonnull)javaScriptToApplyTextScale:(CGFloat)scale;
 
 @end

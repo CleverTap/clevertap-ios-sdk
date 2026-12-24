@@ -40,6 +40,9 @@
 // with "..." instead of being cut through the middle. The room follows text size changes.
 - (void)keepFirstLineVisibleInLabel:(UILabel *)label;
 
+- (BOOL)textScalingEnabled;
+- (void)applyTextScaleToLabel:(UILabel *)label forTextStyle:(UIFontTextStyle)textStyle;
+
 - (void)announceInAppShown;
 
 // Bounds of the area the in-app is presented in, taken from its window scene.
