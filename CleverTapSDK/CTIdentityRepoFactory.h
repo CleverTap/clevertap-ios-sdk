@@ -10,7 +10,7 @@
 #import "CTIdentityRepo.h"
 #import "CleverTapInstanceConfig.h"
 #import "CTDeviceInfo.h"
-#import "CTValidationResultStack.h"
+@class CTValidationResultStack;
 
 @interface CTIdentityRepoFactory : NSObject
 

@@ -15,7 +15,12 @@
 #import "CleverTapInstanceConfig.h"
 #import "CTInAppFCManager.h"
 #import "CTInAppTriggerManager.h"
-#import "CTFileDownloader.h"
+// CTFileDownloader is a Swift class; its @objc interface comes from the generated header.
+#if __has_include(<CleverTapSDK/CleverTapSDK-Swift.h>)
+#import <CleverTapSDK/CleverTapSDK-Swift.h>
+#elif __has_include("CleverTapSDK-Swift.h")
+#import "CleverTapSDK-Swift.h"
+#endif
 
 NSString *const CLTAP_TEST_ACCOUNT_ID = @"testAccountId";
 NSString *const CLTAP_TEST_ACCOUNT_TOKEN = @"testAccountToken";

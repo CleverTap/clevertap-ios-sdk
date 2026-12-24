@@ -6,8 +6,8 @@
 //
 
 #import "CTDataValidator.h"
-#import "CTValidationResult.h"
 #import "CTConstants.h"
+#import "CTValidationConfig.h" // CTValidationErrorCode (previously reached via CTValidationResult.h)
 
 @implementation CTDataValidator
 

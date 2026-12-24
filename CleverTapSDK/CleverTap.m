@@ -21,8 +21,6 @@
 #import "CleverTapInstanceConfigPrivate.h"
 #import "CleverTapPushNotificationDelegate.h"
 #import "CleverTapInAppNotificationDelegate.h"
-#import "CTValidationResult.h"
-#import "CTValidationResultStack.h"
 #import "CTIdentityRepoFactory.h"
 #import "CTLoginInfoProvider.h"
 #import "CTDispatchQueueManager.h"
@@ -30,7 +28,6 @@
 #if __has_include("CTImpressionManager.h")
 #import "CTImpressionManager.h"
 #endif
-#import "CTFileDownloader.h"
 #import "CTCryptMigrator.h"
 
 #if !defined(CLEVERTAP_TVOS)
@@ -117,7 +114,6 @@ static NSArray *sslCertNames;
 #endif
 
 #import "CTValidationConfig.h"
-#import "CTDataFlattener.h"
 static const void *const kQueueKey = &kQueueKey;
 static const void *const kNotificationQueueKey = &kNotificationQueueKey;
 static NSMutableDictionary *auxiliarySdkVersions;

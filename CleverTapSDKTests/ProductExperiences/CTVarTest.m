@@ -16,9 +16,7 @@
 #import "CTVariables+Tests.h"
 #import "CTVarCache+Tests.h"
 #import "CTVar-Internal.h"
-#import "CTFileDownloaderMock.h"
-#import "CTFileDownloader+Tests.h"
-#import "CTFileDownloadTestHelper.h"
+#import "CleverTapSDKTests-Swift.h"
 
 @interface CTVarDelegateImpl : NSObject <CTVarDelegate>
 

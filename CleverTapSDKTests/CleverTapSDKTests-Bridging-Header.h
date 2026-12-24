@@ -28,3 +28,20 @@
 #import "CTLocalDataStore.h"
 #import "CTDeviceInfo.h"
 #import "CTDispatchQueueManager.h"
+
+// CTFileDownloadManagerTests.swift / CTFileDownloaderTests.swift drive CTFileDownloadManager /
+// CTFileDownloader (Swift — via @testable import). The shared test helper and the NSFileManager /
+// NSURLSession mocks are Swift now too (same test module — no import needed here). OHHTTPStubs (ObjC) is
+// still used to stub the network, by both the Swift helper and the manager test, so its headers stay.
+#import "CleverTapInstanceConfig.h"
+#import <OHHTTPStubs/HTTPStubs.h>
+#import <OHHTTPStubs/HTTPStubsResponse.h>
+
+// CTFileDownloaderTests.swift drives CTFileDownloader (now Swift) via @testable import — it reaches the
+// internal members directly, so CTFileDownloader+Tests.h is NOT imported here (doing so would re-declare
+// those members through the category and make every use ambiguous for Swift). The ObjC suite still
+// imports +Tests.h directly. The CTFileDownloaderMock Swift subclass needs no import (same test module).
+// CTPreferences and SDWebImage are used for the legacy-asset cleanup assertions.
+#import "CTPreferences.h"
+#import <SDWebImage/SDImageCache.h>
+#import <SDWebImage/SDWebImageManager.h>

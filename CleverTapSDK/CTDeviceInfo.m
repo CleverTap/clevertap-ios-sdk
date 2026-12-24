@@ -3,11 +3,11 @@
 #import <sys/utsname.h>
 
 #import "CleverTap.h"
+#import "CTValidationConfig.h" // CTValidationErrorCode (previously reached via CTValidationResult.h)
 #import "CTConstants.h"
 #import "CTPreferences.h"
 #import "CTUtils.h"
 #import "CTDeviceInfo.h"
-#import "CTValidationResult.h"
 #import "CleverTapBuildInfo.h"
 #import "CleverTapInstanceConfig.h"
 #import "CleverTapInstanceConfigPrivate.h"

@@ -61,6 +61,8 @@ framework module CleverTapSDK {
         header "CTUtils.h"
         header "CTLocalDataStore.h"
 
+        header "CTProfileOperationUtils.h"
+
         // Pulled in by the headers above. Clang needs every header reached from a framework
         // module to sit inside that module too.
         header "CTDeviceInfo.h"
