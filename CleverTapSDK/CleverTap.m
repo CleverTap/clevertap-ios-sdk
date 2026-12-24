@@ -756,7 +756,6 @@ static BOOL sharedInstanceErrorLogged;
 - (void)addObservers {
     NSNotificationCenter *notificationCenter = [NSNotificationCenter defaultCenter];
     [notificationCenter addObserver:self selector:@selector(applicationWillTerminate:) name:UIApplicationWillTerminateNotification object:nil];
-    [notificationCenter addObserver:self selector:@selector(applicationWillResignActive:) name:UIApplicationWillResignActiveNotification object:nil];
     [notificationCenter addObserver:self selector:@selector(applicationDidBecomeActive:) name:UIApplicationDidBecomeActiveNotification object:nil];
     [notificationCenter addObserver:self selector:@selector(applicationDidEnterBackground:) name:UIApplicationDidEnterBackgroundNotification object:nil];
     [notificationCenter addObserver:self selector:@selector(applicationWillEnterForeground:) name:UIApplicationWillEnterForegroundNotification object:nil];
@@ -1157,11 +1156,6 @@ static BOOL sharedInstanceErrorLogged;
 #endif
 }
 
-- (void)applicationWillResignActive:(NSNotification *)notification {
-    if ([self isMuted]) return;
-    [self flushQueue];
-}
-
 - (void)applicationDidEnterBackground:(NSNotification *)notification {
     CleverTapLogInternal(self.config.logLevel, @"%@: applicationDidEnterBackground", self);
     [self _appEnteredBackground];
@@ -1273,19 +1267,24 @@ static BOOL sharedInstanceErrorLogged;
     // Start background task to make sure it runs when the app is in background.
     backgroundTask = [application beginBackgroundTaskWithExpirationHandler:finishTaskHandler];
     
-    @try {
-        [self.dispatchQueueManager runSerialAsync:^{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        @try {
             if (![self isMuted]) {
-                [self persistOrClearQueues];
+                [self flushQueue];
             }
-            [self.sessionManager updateSessionTime:(long) [[NSDate date] timeIntervalSince1970]];
+            [self.dispatchQueueManager runSerialAsync:^{
+                if (![self isMuted]) {
+                    [self persistOrClearQueues];
+                }
+                [self.sessionManager updateSessionTime:(long) [[NSDate date] timeIntervalSince1970]];
+                finishTaskHandler();
+            }];
+        }
+        @catch (NSException *exception) {
+            CleverTapLogDebug(self.config.logLevel, @"%@: Exception caught: %@", self, [exception reason]);
             finishTaskHandler();
-        }];
-    }
-    @catch (NSException *exception) {
-        CleverTapLogDebug(self.config.logLevel, @"%@: Exception caught: %@", self, [exception reason]);
-        finishTaskHandler();
-    }
+        }
+    });
 }
 
 - (void)recordAppLaunched:(NSString *)caller {
@@ -2309,13 +2308,36 @@ static BOOL sharedInstanceErrorLogged;
     });
 }
 
+- (void)cancelDelayedQueueFlush {
+    // Runs on the main queue, after any scheduleQueueFlush blocks already waiting there.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(flushQueue) object:nil];
+    });
+}
+
 - (void)flushQueue {
     [self.domainFactory runSerialAsyncEnsureHandshake:nil];
     [self.dispatchQueueManager runSerialAsync:^{
+        // This flush sends everything queued so far, so a pending delayed flush would find nothing left to send.
+        // That includes the ones set by events processed while this flush waited its turn. Cancel it before the send,
+        // so it can't fire mid-send, and so the retry that a failed send schedules is kept.
+        // Only when there's a domain to send to. This runs after the handshake, so a domain it just got counts.
+        // Without one the handshake failed, nothing is sent and no retry is scheduled, so the delayed flush is kept to
+        // try the handshake again.
+        BOOL cancelledDelayedFlush = (self.domainFactory.redirectDomain != nil);
+        if (cancelledDelayedFlush) {
+            [self cancelDelayedQueueFlush];
+        }
         if ([self isMuted]) {
             [self clearQueues];
         } else {
             [self sendQueues];
+        }
+        // Too many failed responses in a row clear the domain. The send then stops with events still queued and
+        // schedules no retry, so put back the delayed flush this flush cancelled.
+        if (cancelledDelayedFlush && !self.domainFactory.redirectDomain &&
+            (self.eventsQueue.count > 0 || self.profileQueue.count > 0 || self.notificationsQueue.count > 0)) {
+            [self scheduleQueueFlush];
         }
     }];
 }
