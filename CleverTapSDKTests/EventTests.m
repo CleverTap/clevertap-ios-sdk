@@ -18,7 +18,6 @@
 #import "CleverTapSDK-Swift.h"
 #endif
 #import "CTValidationConfig.h"
-#import "CTValidationResultStack.h"
 
 @interface EventTests : BaseTestCase
 

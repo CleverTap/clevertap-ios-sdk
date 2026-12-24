@@ -12,7 +12,6 @@
 #import "CTValidationConfig.h"
 #import "CTEventNameValidator.h"
 #import "CTPropertyKeyValidator.h"
-#import "CTValidationResultStack.h"
 
 @implementation CTEventBuilder
 static CTEventNameValidator *_eventKeyValidator;

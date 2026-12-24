@@ -21,7 +21,6 @@
 #import "CleverTapInstanceConfigPrivate.h"
 #import "CleverTapPushNotificationDelegate.h"
 #import "CleverTapInAppNotificationDelegate.h"
-#import "CTValidationResultStack.h"
 #import "CTIdentityRepoFactory.h"
 #import "CTLoginInfoProvider.h"
 #import "CTDispatchQueueManager.h"
