@@ -375,7 +375,10 @@ static const NSInteger kCTNdFetchTypeMeta = 8;
 #define CLTAP_INAPP_MEDIA_CONTENT_DESCRIPTION @"alt_text"
 #define CLTAP_INAPP_TAP_OUTSIDE_DISMISS @"tap_outside_dismiss"
 #define CLTAP_INAPP_SWIPE_TO_DISMISS @"swipe_to_dismiss"
-#define CLTAP_INAPP_INCLUDE_SAFE_AREAS @"includeSafeAreas"
+#define CLTAP_INAPP_SAFE_AREA @"safeArea"
+#define CLTAP_INAPP_SAFE_AREA_CONTENT @"content"
+#define CLTAP_INAPP_SAFE_AREA_FULL @"full"
+#define CLTAP_INAPP_SAFE_AREA_NONE @"none"
 
 #define CLTAP_TRIGGER_BOOL_STRING_YES @"true"
 #define CLTAP_TRIGGER_BOOL_STRING_NO @"false"

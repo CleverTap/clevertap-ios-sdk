@@ -47,7 +47,7 @@
 @property (nonatomic, readwrite) BOOL darkenScreen;
 @property (nonatomic, readwrite) BOOL tapOutsideDismiss;
 @property (nonatomic, readwrite) BOOL swipeToDismiss;
-@property (nonatomic, readwrite) BOOL includeSafeAreas;
+@property (nonatomic, readwrite) CTInAppSafeAreaMode safeArea;
 @property (nonatomic, readwrite) BOOL excludeFromCaps;
 @property (nonatomic, readwrite) int maxPerSession;
 @property (nonatomic, readwrite) int totalLifetimeCount;
@@ -107,12 +107,20 @@
             self.tapOutsideDismiss = [tapOutside isKindOfClass:[NSNumber class]] ? [tapOutside boolValue] : YES;
             id swipeDismiss = jsonObject[CLTAP_INAPP_SWIPE_TO_DISMISS];
             self.swipeToDismiss = [swipeDismiss isKindOfClass:[NSNumber class]] ? [swipeDismiss boolValue] : YES;
-            // Whether the creative is laid out across the safe areas. Same
-            // NSNull guard as above. Missing or null is NO: the content is kept
-            // clear of the system UI, which is how every creative authored
-            // before this key behaves.
-            id includeSafeAreas = jsonObject[CLTAP_INAPP_INCLUDE_SAFE_AREAS];
-            self.includeSafeAreas = [includeSafeAreas isKindOfClass:[NSNumber class]] ? [includeSafeAreas boolValue] : NO;
+            // How the in-app relates to the safe areas. Anything other than a
+            // value this version knows - the key missing, an explicit null, or
+            // a mode added after this release - falls back to content, which is
+            // how every creative authored before the key behaves.
+            self.safeArea = CTInAppSafeAreaModeContent;
+            id safeArea = jsonObject[CLTAP_INAPP_SAFE_AREA];
+            if ([safeArea isKindOfClass:[NSString class]]) {
+                NSString *mode = [(NSString *)safeArea lowercaseString];
+                if ([mode isEqualToString:CLTAP_INAPP_SAFE_AREA_FULL]) {
+                    self.safeArea = CTInAppSafeAreaModeFull;
+                } else if ([mode isEqualToString:CLTAP_INAPP_SAFE_AREA_NONE]) {
+                    self.safeArea = CTInAppSafeAreaModeNone;
+                }
+            }
             NSString *inAppId = [CTInAppNotification inAppId:jsonObject];
             if (inAppId) {
                 self.Id = inAppId;

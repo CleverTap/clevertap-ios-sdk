@@ -276,10 +276,26 @@ typedef enum {
 // page has no elements container for it to move either. Pinning that web view
 // to the screen edges would drop the safe area without putting anything in its
 // place, so it keeps the safe-area constraints it has always had.
+// Whether the in-app is held inside the safe areas, which is what safeArea
+// none asks for. It applies in portrait only. In landscape the system UI sits
+// at the sides rather than above and below, so there is little to avoid at the
+// top and bottom, and holding the in-app inside the safe area there leaves it
+// floating in a band across the middle of the screen. Every mode therefore
+// renders the same way in landscape: the creative keeps the whole window, as
+// content and full already did.
+- (BOOL)keepsInsideSafeArea {
+    if (self.notification.safeArea != CTInAppSafeAreaModeNone) return NO;
+    CGSize container = [self inAppContainerBounds].size;
+    return container.height >= container.width;
+}
+
+// An in-app held inside the safe areas is excluded too: it keeps the safe-area
+// constraints rather than being pinned to the screen edges.
 - (BOOL)isFullBleedAdvancedBuilder {
     return [self isInAppAdvancedBuilder]
         && ![self isHeaderOrFooterInApp]
-        && self.notification.url == nil;
+        && self.notification.url == nil
+        && ![self keepsInsideSafeArea];
 }
 
 - (void)pushSafeAreaInsetsToWebView {
@@ -307,8 +323,16 @@ typedef enum {
                     @"(function(){try{"
                     "var s=document.documentElement.style;"
                     "s.setProperty('--ct-safe-area-inset-top','%.0fpx');"
+                    // The other three are published for the creative to use,
+                    // which is the whole of what the SDK does in full mode. No
+                    // rule in this file reads them: only the top inset moves
+                    // anything, and only in content mode.
+                    "s.setProperty('--ct-safe-area-inset-right','%.0fpx');"
+                    "s.setProperty('--ct-safe-area-inset-bottom','%.0fpx');"
+                    "s.setProperty('--ct-safe-area-inset-left','%.0fpx');"
                     "s.setProperty('--ct-inapp-fullscreen','%d');"
-                    "s.setProperty('--ct-include-safe-areas','%d');"
+                    // 0 content, 1 full, 2 none - see CTInAppSafeAreaMode.
+                    "s.setProperty('--ct-safe-area-mode','%d');"
                     "s.setProperty('--ct-view-w','%.0f');"
                     "s.setProperty('--ct-view-h','%.0f');"
                     // Every push is a fresh chance to settle: drop a chain
@@ -360,14 +384,15 @@ typedef enum {
                     // the settle guard below, so a document that can never need
                     // the treatment never schedules any work at all.
                     //
-                    // includeSafeAreas is read here rather than natively so it
-                    // sits beside the full-screen test it qualifies. A creative
-                    // that says it lays itself out across the safe areas is left
-                    // exactly as it is, and because this gate already requires
-                    // the creative to fill the screen, the key changes nothing
-                    // for a header, a footer or a card.
+                    // The mode is read here rather than natively so it sits
+                    // beside the full-screen test it qualifies. Only content
+                    // moves anything: full leaves the creative exactly as it is,
+                    // and none never reaches the system UI to begin with, since
+                    // the web view is sized to the safe area. Because this gate
+                    // already requires the creative to fill the screen, the key
+                    // changes nothing for a header, a footer or a card.
                     "if(!(t>0&&ec&&g('--ct-inapp-fullscreen')===1&&"
-                    "g('--ct-include-safe-areas')!==1)){"
+                    "g('--ct-safe-area-mode')===0)){"
                     "de.removeAttribute('data-ct-safe-area');return;}"
                     // A rotation changes the inset before WebKit has relaid the
                     // document out at the new width, so a run here can see the
@@ -416,9 +441,9 @@ typedef enum {
                     "if(oe.parentElement)window.__ctSafeAreaObs.observe(oe.parentElement);}}"
                     "window.__ctApplySafeArea();"
                     "}catch(e){}})()",
-                    insets.top,
+                    insets.top, insets.right, insets.bottom, insets.left,
                     ownsScreen ? 1 : 0,
-                    self.notification.includeSafeAreas ? 1 : 0,
+                    (int)self.notification.safeArea,
                     webView.bounds.size.width, webView.bounds.size.height,
                     kCTCreativeElementsContainerId,
                     kCTCreativeElementsContainerId,
@@ -591,7 +616,12 @@ typedef enum {
         fixedHeight = true;
     } else {
         float percent = self.notification.heightPercent;
-        if (percent == 100.0 && [self inAppHasOverlay]) {
+        // An in-app held inside the safe areas is sent down the branch below
+        // instead: it asks for the system bars to be left alone, so it is sized
+        // to the safe area and neither its overlay nor its background reaches
+        // into them.
+        if (percent == 100.0 && [self inAppHasOverlay] &&
+            ![self keepsInsideSafeArea]) {
             // The overlay fills the web view, so the web view covers the whole screen,
             // including the status bar and home indicator areas.
             // The container is the in-app's own scene, which on a foldable can differ from

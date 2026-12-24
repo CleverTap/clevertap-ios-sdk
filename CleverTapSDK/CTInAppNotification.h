@@ -8,6 +8,39 @@
 
 @interface CTInAppNotification : NSObject
 
+/*!
+ @abstract How an in-app relates to the screen's safe areas - the strips the
+ status bar, the Dynamic Island and the home indicator sit in.
+
+ @discussion Sent at the root of the payload as `safeArea`.
+ */
+typedef NS_ENUM(NSInteger, CTInAppSafeAreaMode) {
+    /*!
+     The SDK keeps the creative's elements clear of the system UI. The in-app
+     covers the whole screen, so its background colour or image still runs edge
+     to edge, and once the page has loaded the SDK checks whether any element
+     would sit under the status bar. If one would, it moves the creative's
+     element layer clear of it; the background layers are not moved. The
+     designer does not have to do anything. This is the default.
+     */
+    CTInAppSafeAreaModeContent = 0,
+    /*!
+     The creative does it. The SDK moves nothing, so whatever the creative
+     places at the very top of the screen ends up under the status bar. The SDK
+     publishes the bar sizes to the page as the CSS custom properties
+     --ct-safe-area-inset-top, -right, -bottom and -left, and the creative is
+     expected to use them, or to put things there deliberately.
+     */
+    CTInAppSafeAreaModeFull,
+    /*!
+     The safe areas are left to the system. The in-app is kept inside them at
+     the top and the bottom, so the status bar and the home indicator show as
+     the phone intends, and neither the creative's overlay nor its background
+     reaches into them.
+     */
+    CTInAppSafeAreaModeNone
+};
+
 @property (nonatomic, readonly) NSString *Id;
 @property (nonatomic, readonly) NSString *campaignId;
 @property (nonatomic, readonly) CTInAppType inAppType;
@@ -20,20 +53,14 @@
 @property (nonatomic, readonly) BOOL tapOutsideDismiss;
 @property (nonatomic, readonly) BOOL swipeToDismiss;
 /*!
- @abstract Whether the creative lays itself out across the safe areas.
+ @abstract How the in-app relates to the screen's safe areas.
 
- @discussion Sent at the root of the payload as `includeSafeAreas`. NO, the
- default when the key is absent, means the creative's elements must be kept
- clear of the system UI: a creative that fills the screen has its content layer
- moved below the top inset when something would otherwise sit under the status
- bar. YES means the creative is already drawn for the whole screen, system UI
- included, and is rendered exactly as it is.
-
- Only a creative that fills the screen and carries an advanced-builder content
- layer acts on this. A header, a footer and a card are sized and placed by the
- SDK, never reach into the system UI, and ignore the key.
+ @discussion Sent at the root of the payload as `safeArea`. See
+ CTInAppSafeAreaMode. Missing, null or unrecognised means
+ CTInAppSafeAreaModeContent, which is what every creative authored before the
+ key expects.
  */
-@property (nonatomic, readonly) BOOL includeSafeAreas;
+@property (nonatomic, readonly) CTInAppSafeAreaMode safeArea;
 @property (nonatomic, readonly) int maxPerSession;
 @property (nonatomic, readonly) int totalLifetimeCount;
 @property (nonatomic, readonly) int totalDailyCount;
