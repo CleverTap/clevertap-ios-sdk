@@ -16,6 +16,7 @@ private let kCTLAStoreActivityName = "activityName"
 private let kCTLAStoreWzrk = "wzrk"
 private let kCTLAStoreStarted = "started"
 private let kCTLAStoreImpressed = "impressed"
+private let kCTLAStoreTokenRegistered = "tokenRegistered"
 
 // MARK: - Live Activity lifecycle event
 // The four lifecycle stages are sent as a SINGLE event named "Live Activity"; the stage is carried
@@ -437,6 +438,7 @@ final class CTLiveActivityManager: NSObject {
         if let activityId = wzrk["wzrk_activityId"] { payload["activityId"] = activityId }
         if let activityType = wzrk["wzrk_activityType"] { payload["activityType"] = activityType }
         dataQueue?.enqueueLiveActivityData(payload)
+        setTokenRegistered(activityID: liveActivityId)
         // The "Started" state also fires on token receipt.
         reportActivityStartedIfNeeded(activityID: liveActivityId, wzrk: wzrk)
         CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: sent activity token for liveActivityId '\(liveActivityId)'")
@@ -444,6 +446,10 @@ final class CTLiveActivityManager: NSObject {
 
     private func sendActivityDeactivate(liveActivityId: String, wzrk: [String: Any]) {
         guard wzrkTargetsThisInstance(wzrk, "activity token unregister") else { return }
+        guard consumeTokenRegistered(activityID: liveActivityId) else {
+            CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: skipped token-deactivation for liveActivityId '\(liveActivityId)'; no update token was registered for it, or it was already deactivated")
+            return
+        }
         var payload: [AnyHashable: Any] = [
             "type": "la",
             "action": "unregister",
@@ -683,6 +689,27 @@ final class CTLiveActivityManager: NSObject {
             CTPreferences.put(store, forKey: storeKey)
         }
         lock.unlock()
+    }
+
+    private func setTokenRegistered(activityID: String) {
+        lock.lock()
+        var store = storedActivityMap()
+        if var record = store[activityID] {
+            record[kCTLAStoreTokenRegistered] = "1"
+            store[activityID] = record
+            CTPreferences.put(store, forKey: storeKey)
+        }
+        lock.unlock()
+    }
+
+    private func consumeTokenRegistered(activityID: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        var store = storedActivityMap()
+        guard var record = store[activityID], record[kCTLAStoreTokenRegistered] == "1" else { return false }
+        record.removeValue(forKey: kCTLAStoreTokenRegistered)
+        store[activityID] = record
+        CTPreferences.put(store, forKey: storeKey)
+        return true
     }
 
     private func isImpressionReported(activityID: String) -> Bool {

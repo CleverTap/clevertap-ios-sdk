@@ -351,8 +351,8 @@ This works the same as for a 1:1 activity. See the main guide's
 When `onUserLogin` switches to a different user, the SDK:
 
 1. Ends every running card of a type you registered with `registerPushToStart`. For each card it
-   records a `Live Activity` event with state `Ended`, sends an unregister message, and removes the
-   card from the screen right away.
+   records a `Live Activity` event with state `Ended` and removes the card from the screen right
+   away. A broadcast card never gets an update token, so the SDK sends no unregister for it.
 2. Sends the push-to-start token again, so CleverTap can start new cards for the new user.
 
 You do not need to do anything beyond the normal `onUserLogin` call.
