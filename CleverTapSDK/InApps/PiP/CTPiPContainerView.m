@@ -720,10 +720,19 @@ static UIEdgeInsets CTPiPInsetsWithSidesSwapped(UIEdgeInsets insets) {
 /// movement and the tap recognizer fails once the touch moves.
 - (void)pipCTAOverlayDidTap {
     switch (self.config.onTap) {
-        case CTPiPOnTapActionRedirect:
-            // Fire the configured click action — tracked as the same CTA as the link icon.
-            [self.delegate pipContainerDidTapCTA];
+        case CTPiPOnTapActionRedirect: {
+            // Fire the click action only when an actionable redirect is configured. With
+            // "No Action" a surface tap does nothing — the PiP and its controls stay
+            // (parity with Android: redirect + no onClick = no-op).
+            CTPiPOnClickModel *onClick = self.config.onClick;
+            BOOL actionable = onClick &&
+                onClick.type != CTPiPOnClickActionTypeUnknown &&
+                onClick.type != CTPiPOnClickActionTypeClose;
+            if (actionable) {
+                [self.delegate pipContainerDidTapCTA];
+            }
             break;
+        }
         case CTPiPOnTapActionExpand:
             [self toggleExpandFromSurface];
             break;

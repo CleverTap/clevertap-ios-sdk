@@ -36,10 +36,13 @@ static NSString * const kPiPImageClose   = @"ct_pip_close.png";
     if (self) {
         _config = config;
         _isVideoType = isVideoType;
-        // Show deeplink button for any actionable onClick (URL, KV, or CustomCode).
-        // onClick model is always non-nil (returns Unknown type when missing from JSON).
+        // Deeplink button: shown for an actionable onClick (URL, KV, or CustomCode) in the
+        // controls / expand modes. Hidden in redirect mode, where the whole PiP surface is
+        // the link, so the small button would only repeat it (parity with Android PR #1195).
+        // (onClick is always non-nil — Unknown type when missing from JSON.)
         _hasDeeplink = (config.onClick.type != CTPiPOnClickActionTypeUnknown &&
-                        config.onClick.type != CTPiPOnClickActionTypeClose);
+                        config.onClick.type != CTPiPOnClickActionTypeClose &&
+                        config.onTap != CTPiPOnTapActionRedirect);
         self.userInteractionEnabled = YES;
         [self setupButtons];
     }

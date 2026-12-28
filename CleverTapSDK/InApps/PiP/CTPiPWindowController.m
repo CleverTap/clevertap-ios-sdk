@@ -662,8 +662,12 @@
 
 - (void)startPageSwitchMonitoring {
     [self stopPageSwitchMonitoring];
-    // Only monitor if we captured a source screen that is currently on-screen.
+    // If the user navigated away before the PiP finished appearing (e.g. during a long
+    // entry animation), the source screen is already gone. Close the PiP silently — no
+    // page-switch click event — instead of leaving it unmonitored on every later screen
+    // (parity with Android: a PiP still appearing closes silently).
     if (!self.sourceViewController || self.sourceViewController.viewIfLoaded.window == nil) {
+        [self hide:NO];
         return;
     }
     self.pageSwitchTimer = [NSTimer scheduledTimerWithTimeInterval:0.3

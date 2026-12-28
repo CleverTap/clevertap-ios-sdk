@@ -335,7 +335,7 @@ static const NSInteger kCTNdFetchTypeMeta = 8;
 #define CLTAP_CTA_TAP_OUTSIDE_DISMISS @"Tap Outside to Dismiss"
 #define CLTAP_CTA_DISMISS_BUTTON @"Dismiss Button"
 #define CLTAP_CTA_DISMISS_PIP_API @"Dismiss PiP API"
-#define CLTAP_CTA_DISMISS_PIP_PAGE_SWITCH @"Dismiss PiP Page Switch"
+#define CLTAP_CTA_DISMISS_PIP_PAGE_SWITCH @"Dismiss PiP on Page Switch"
 
 // Split of Clicks: per-element identity and action descriptors added to the
 // Notification Clicked event for basic (native) and custom HTML in-apps.
