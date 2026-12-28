@@ -4,12 +4,12 @@ import ActivityKit
 import Foundation
 import CleverTapSDK
 
-/// Observes Food Order Live Activities and reports a CleverTap impression the moment each
-/// activity is shown (state `.active`).
+/// Observes the sample's Live Activities (Food Order and Football Match) and reports a CleverTap
+/// impression the moment each activity is shown (state `.active`).
 ///
 /// Impression is an opt-in client-side API, so the host app owns *when* to call it. ActivityKit
-/// exposes no literal "shown on screen" callback, so `.active` — the state in which iOS presents
-/// the activity on the Lock Screen / Dynamic Island — is used as the proxy for "shown".
+/// exposes no literal "shown on screen" callback, so `.active` (the state in which iOS presents
+/// the activity on the Lock Screen and Dynamic Island) is used as the proxy for "shown".
 ///
 /// The app does **not** need to track which activities have already been reported: the SDK
 /// de-duplicates `recordLiveActivityImpression(_:)` to one impression per activity (persisted
@@ -24,21 +24,26 @@ final class LiveActivityImpressionObserver {
     private init() {}
 
     func start() {
-        // Already-running activities at launch.
-        for activity in Activity<FoodOrderActivityAttributes>.activities {
+        observe(FoodOrderActivityAttributes.self)
+        observe(FootballMatchActivityAttributes.self)
+    }
+
+    /// Covers one attributes type: the activities already running at launch and the ones that
+    /// start while the app is alive.
+    private func observe<Attributes: ActivityAttributes>(_ type: Attributes.Type) {
+        for activity in Activity<Attributes>.activities {
             recordImpressionIfShown(activity)
             observeState(of: activity)
         }
-        // Activities the backend starts while the app is alive.
         Task { [weak self] in
-            for await activity in Activity<FoodOrderActivityAttributes>.activityUpdates {
+            for await activity in Activity<Attributes>.activityUpdates {
                 self?.recordImpressionIfShown(activity)
                 self?.observeState(of: activity)
             }
         }
     }
 
-    private func observeState(of activity: Activity<FoodOrderActivityAttributes>) {
+    private func observeState<Attributes: ActivityAttributes>(of activity: Activity<Attributes>) {
         Task { [weak self] in
             for await state in activity.activityStateUpdates {
                 if state == .active { self?.recordImpressionIfShown(activity) }
@@ -48,7 +53,7 @@ final class LiveActivityImpressionObserver {
 
     /// Fires the impression public API when the activity is on screen. The SDK de-dupes, so this
     /// can be called repeatedly (e.g. on every relaunch) without sending duplicate impressions.
-    private func recordImpressionIfShown(_ activity: Activity<FoodOrderActivityAttributes>) {
+    private func recordImpressionIfShown<Attributes: ActivityAttributes>(_ activity: Activity<Attributes>) {
         guard activity.activityState == .active else { return }
         // The SDK reads the `wzrk` from the activity itself (attributes + current content-state),
         // so the app doesn't build the dict and doesn't conform to any CleverTap protocol.

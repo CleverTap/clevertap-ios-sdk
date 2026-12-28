@@ -3,6 +3,7 @@
 #import "CTInAppDisplayViewControllerPrivate.h"
 #import "CleverTapJSInterfacePrivate.h"
 #import "CTUIUtils.h"
+#import "CTInAppUtils.h"
 #import "CTDismissButton.h"
 
 typedef enum {
@@ -166,6 +167,18 @@ typedef enum {
     }
 }
 
+- (void)traitCollectionDidChange:(UITraitCollection *)previousTraitCollection {
+    [super traitCollectionDidChange:previousTraitCollection];
+    UIContentSizeCategory current = self.traitCollection.preferredContentSizeCategory;
+    if (!webView || self.notification.url || !self.textScalingEnabled || current.length == 0 ||
+        [current isEqualToString:UIContentSizeCategoryUnspecified] ||
+        [current isEqualToString:previousTraitCollection.preferredContentSizeCategory]) {
+        return;
+    }
+    CGFloat textScale = [CTUIUtils ct_textScaleCompatibleWithTraitCollection:self.traitCollection];
+    [webView evaluateJavaScript:[CTInAppUtils javaScriptToApplyTextScale:textScale] completionHandler:nil];
+}
+
 - (BOOL)accessibilityPerformEscape {
     // This is needed to dismiss the html web view with 2 finger Z gesture.
     // If html web view doesn't have any cta buttons to close or dismiss button,
@@ -192,7 +205,12 @@ typedef enum {
         [webView loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:self.notification.url]]];
         webView.navigationDelegate = nil;
     } else{
-        [webView loadHTMLString:self.notification.html baseURL:nil];
+        NSString *html = self.notification.html;
+        if (self.textScalingEnabled) {
+            CGFloat textScale = [CTUIUtils ct_textScaleCompatibleWithTraitCollection:nil];
+            html = [CTInAppUtils htmlByAddingTextScale:textScale toHTML:html];
+        }
+        [webView loadHTMLString:html baseURL:nil];
     }
     
     if (self.notification.darkenScreen) {

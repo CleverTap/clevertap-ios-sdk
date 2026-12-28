@@ -124,11 +124,13 @@
                         <constraint firstAttribute="trailing" secondItem="cWa-YQ-5Qz" secondAttribute="trailing" constant="40" id="HK4-Mi-6CX"/>
                         <constraint firstAttribute="trailing" secondItem="jql-Q8-pVl" secondAttribute="trailing" constant="100" id="PJY-mc-zIj"/>
                         <constraint firstItem="UJw-2C-M6u" firstAttribute="top" secondItem="zfK-an-WbF" secondAttribute="top" id="QFt-kp-Ubz"/>
-                        <constraint firstAttribute="bottom" secondItem="jql-Q8-pVl" secondAttribute="bottom" constant="60" id="S10-hr-ZVO"/>
+                        <constraint firstAttribute="bottom" secondItem="jql-Q8-pVl" secondAttribute="bottom" priority="998" constant="60" id="S10-hr-ZVO"/>
+                        <constraint firstAttribute="bottom" relation="greaterThanOrEqual" secondItem="jql-Q8-pVl" secondAttribute="bottom" constant="30" id="r2B-mN-f9W"/>
                         <constraint firstItem="jJb-YM-Rrp" firstAttribute="leading" secondItem="cWa-YQ-5Qz" secondAttribute="leading" id="YOV-th-q30"/>
                         <constraint firstItem="jql-Q8-pVl" firstAttribute="leading" secondItem="zfK-an-WbF" secondAttribute="leading" constant="100" id="eWd-6E-E6C"/>
                         <constraint firstAttribute="trailing" secondItem="UJw-2C-M6u" secondAttribute="trailing" id="f8X-qH-WDh"/>
-                        <constraint firstItem="jJb-YM-Rrp" firstAttribute="top" secondItem="cWa-YQ-5Qz" secondAttribute="bottom" constant="30" id="fBd-pm-dNU"/>
+                        <constraint firstItem="jJb-YM-Rrp" firstAttribute="top" secondItem="cWa-YQ-5Qz" secondAttribute="bottom" priority="998" constant="30" id="fBd-pm-dNU"/>
+                        <constraint firstItem="jJb-YM-Rrp" firstAttribute="top" relation="greaterThanOrEqual" secondItem="cWa-YQ-5Qz" secondAttribute="bottom" constant="8" id="k7T-gM-p8Q"/>
                         <constraint firstItem="jJb-YM-Rrp" firstAttribute="trailing" secondItem="cWa-YQ-5Qz" secondAttribute="trailing" id="fCv-zf-CMf"/>
                         <constraint firstItem="cWa-YQ-5Qz" firstAttribute="top" secondItem="zfK-an-WbF" secondAttribute="top" constant="60" id="mKo-Gt-eYK"/>
                         <constraint firstItem="CqE-nv-LwF" firstAttribute="top" secondItem="zfK-an-WbF" secondAttribute="top" priority="250" constant="15" id="mQF-hO-sxp"/>

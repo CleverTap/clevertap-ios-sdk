@@ -82,6 +82,7 @@
                                     <color key="backgroundColor" white="0.0" alpha="0.0" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
                                     <constraints>
                                         <constraint firstItem="1mV-s4-2op" firstAttribute="leading" relation="lessThanOrEqual" secondItem="tr7-Xl-EzC" secondAttribute="leading" constant="40" id="IBh-If-WHg"/>
+                                        <constraint firstItem="1mV-s4-2op" firstAttribute="leading" relation="greaterThanOrEqual" secondItem="tr7-Xl-EzC" secondAttribute="leading" priority="999" constant="10" id="WE3-Nv-Ffe"/>
                                         <constraint firstAttribute="bottom" secondItem="1mV-s4-2op" secondAttribute="bottom" id="jf1-iQ-dn1"/>
                                         <constraint firstItem="1mV-s4-2op" firstAttribute="top" secondItem="tr7-Xl-EzC" secondAttribute="top" id="uLQ-Er-4ip"/>
                                         <constraint firstAttribute="trailing" secondItem="1mV-s4-2op" secondAttribute="trailing" id="vI9-ac-LjE"/>
