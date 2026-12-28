@@ -55,6 +55,7 @@ final class CTLiveActivityManager: NSObject {
     /// Guards this instance's in-memory maps and its read-modify-write of `storeKey`. An instance
     /// lock is sufficient because the key is per-account — two instances no longer share a store.
     private let lock = NSLock()
+    private let tokenMessageLock = NSLock()
 
     /// Latest push-to-start token per activity-type name (for resend on user switch).
     private var ptsTokens: [String: String] = [:]
@@ -137,8 +138,8 @@ final class CTLiveActivityManager: NSObject {
         setTask(task, for: key)
 
         // Detect activities dismissed while the app was terminated and report them (Dismissed
-        // event + token unregister). Polls over a grace window first so ActivityKit's slow/empty
-        // cold-launch doesn't cause a misfire on a still-live activity.
+        // event, plus a token unregister if a register was sent). Polls over a grace window first
+        // so ActivityKit's slow/empty cold-launch doesn't cause a misfire on a still-live activity.
         let reconcileKey = "__reconcile__\(name)"
         let reconcileTask = Task { [weak self] in
             guard let self = self else { return }
@@ -147,14 +148,14 @@ final class CTLiveActivityManager: NSObject {
         setTask(reconcileTask, for: reconcileKey)
     }
 
-    /// Reports activities that vanished while the app was terminated as `Dismissed` (event +
-    /// token `unregister`, same as a live dismissal).
+    /// Reports activities that vanished while the app was terminated as `Dismissed` (event, plus a
+    /// token `unregister` if a register was sent, same as a live dismissal).
     ///
     /// Polls `Activity.activities` over a grace window and attaches to any restored activity that
     /// appears (ActivityKit can be empty/slow at cold launch), so only activities that stay absent
     /// the whole window are reported. This minimizes — but cannot fully eliminate — the chance of a
     /// false positive (a live activity iOS never surfaces within the window), which would send a
-    /// spurious `unregister`.
+    /// spurious `Dismissed` (and `unregister`, if a register was sent).
     private func reportDismissedWhileTerminated<Attributes: ActivityAttributes>(
         activityType: Activity<Attributes>.Type,
         name: String
@@ -180,8 +181,8 @@ final class CTLiveActivityManager: NSObject {
         for (activityID, info) in persistedForType {
             if seen.contains(activityID) { continue }
             let wzrk = Self.wzrkFromJSON(info[kCTLAStoreWzrk])
-            CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: activity '\(activityID)' absent across reconcile window; reporting Dismissed + unregister.")
-            // Raise the "Dismissed" event AND unregister the LA token (same as a live dismissal).
+            CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: activity '\(activityID)' absent across reconcile window; reporting Dismissed.")
+            // Raise the "Dismissed" event and unregister the LA token if a register was sent (same as a live dismissal).
             sendActivityDismissed(liveActivityId: activityID, wzrk: wzrk)
             removePersistedActivity(activityID: activityID)
         }
@@ -273,7 +274,7 @@ final class CTLiveActivityManager: NSObject {
                             self.recordLifecycleEvent(state: kCTLAStateEnded, wzrk: w)
                             self.sendActivityDeactivate(liveActivityId: liveActivityId, wzrk: w)
                             // Drop the in-memory entry + end handler now that the terminal Ended
-                            // has fired, so a later deviceIdDidChange (user switch) can't iterate a
+                            // has fired, so a later deviceIdWillChange (user switch) can't iterate a
                             // stale entry and re-send Ended + unregister. The observation task is
                             // intentionally kept alive (no cancel/break) so the subsequent
                             // .dismissed — when iOS removes the activity from screen — is still
@@ -344,6 +345,26 @@ final class CTLiveActivityManager: NSObject {
     /// Before the device id changes: end the previous user's active activities, raise
     /// "Live Activity" (state "Ended") and deactivate their tokens under the old user.
     @objc func deviceIdWillChange() {
+        let endedCount = endTrackedActivities()
+        CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: device id will change; ended \(endedCount) activity(ies) for old user.")
+    }
+
+    /// After the device id changes: end any activity that attached during the switch, then
+    /// re-send the PTS token(s) for the new user.
+    @objc func deviceIdDidChange(_ newDeviceId: String) {
+        let endedCount = endTrackedActivities()
+
+        lock.lock()
+        let pts = ptsTokens
+        lock.unlock()
+
+        for (name, hex) in pts {
+            sendPushToStartTokenHex(hex, activityType: name)
+        }
+        CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: device id changed; ended \(endedCount) activity(ies) that attached during the switch and re-sent \(pts.count) PTS token(s).")
+    }
+
+    private func endTrackedActivities() -> Int {
         lock.lock()
         let entries = activityTokens
         let handlers = endHandlers
@@ -358,19 +379,7 @@ final class CTLiveActivityManager: NSObject {
             removeEndHandler(activityID: activityID)
             removePersistedActivity(activityID: activityID)
         }
-        CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: device id will change; ended \(entries.count) activity(ies) for old user.")
-    }
-
-    /// After the device id changes: re-send the PTS token(s) for the new user.
-    @objc func deviceIdDidChange(_ newDeviceId: String) {
-        lock.lock()
-        let pts = ptsTokens
-        lock.unlock()
-
-        for (name, hex) in pts {
-            sendPushToStartTokenHex(hex, activityType: name)
-        }
-        CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: device id changed; re-sent \(pts.count) PTS token(s).")
+        return entries.count
     }
 
     // MARK: - Multi-instance account guard
@@ -443,8 +452,14 @@ final class CTLiveActivityManager: NSObject {
         // (from the start payload), added alongside the ActivityKit `liveActivityId`.
         if let activityId = wzrk["wzrk_activityId"] { payload["activityId"] = activityId }
         if let activityType = wzrk["wzrk_activityType"] { payload["activityType"] = activityType }
+        tokenMessageLock.lock()
+        guard setTokenRegistered(activityID: liveActivityId) else {
+            tokenMessageLock.unlock()
+            CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: skipped activity token for liveActivityId '\(liveActivityId)'; the activity has already ended")
+            return
+        }
         dataQueue?.enqueueLiveActivityData(payload)
-        setTokenRegistered(activityID: liveActivityId)
+        tokenMessageLock.unlock()
         // The "Started" state also fires on token receipt.
         reportActivityStartedIfNeeded(activityID: liveActivityId, wzrk: wzrk)
         CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: sent activity token for liveActivityId '\(liveActivityId)'")
@@ -452,6 +467,7 @@ final class CTLiveActivityManager: NSObject {
 
     private func sendActivityDeactivate(liveActivityId: String, wzrk: [String: Any]) {
         guard wzrkTargetsThisInstance(wzrk, "activity token unregister") else { return }
+        tokenMessageLock.lock(); defer { tokenMessageLock.unlock() }
         guard consumeTokenRegistered(activityID: liveActivityId) else {
             CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: skipped token-deactivation for liveActivityId '\(liveActivityId)'; no update token was registered for it, or it was already deactivated")
             return
@@ -659,6 +675,9 @@ final class CTLiveActivityManager: NSObject {
         lock.lock()
         var store = storedActivityMap()
         var record = store[activityID] ?? [:]
+        if record[kCTLAStoreTokenRegistered] == nil {
+            record[kCTLAStoreTokenRegistered] = "0"
+        }
         record[kCTLAStoreActivityName] = activityName
         if let wzrkJSON = Self.wzrkJSON(wzrk) { record[kCTLAStoreWzrk] = wzrkJSON }
         store[activityID] = record
@@ -697,22 +716,23 @@ final class CTLiveActivityManager: NSObject {
         lock.unlock()
     }
 
-    private func setTokenRegistered(activityID: String) {
-        lock.lock()
+    private func setTokenRegistered(activityID: String) -> Bool {
+        lock.lock(); defer { lock.unlock() }
         var store = storedActivityMap()
-        if var record = store[activityID] {
-            record[kCTLAStoreTokenRegistered] = "1"
-            store[activityID] = record
-            CTPreferences.put(store, forKey: storeKey)
-        }
-        lock.unlock()
+        guard var record = store[activityID] else { return false }
+        record[kCTLAStoreTokenRegistered] = "1"
+        store[activityID] = record
+        CTPreferences.put(store, forKey: storeKey)
+        return true
     }
 
     private func consumeTokenRegistered(activityID: String) -> Bool {
         lock.lock(); defer { lock.unlock() }
         var store = storedActivityMap()
-        guard var record = store[activityID], record[kCTLAStoreTokenRegistered] == "1" else { return false }
-        record.removeValue(forKey: kCTLAStoreTokenRegistered)
+        guard var record = store[activityID], record[kCTLAStoreActivityName] != nil else { return false }
+        let savedBeforeMarkerExisted = record[kCTLAStoreTokenRegistered] == nil
+        guard savedBeforeMarkerExisted || record[kCTLAStoreTokenRegistered] == "1" else { return false }
+        record[kCTLAStoreTokenRegistered] = "0"
         store[activityID] = record
         CTPreferences.put(store, forKey: storeKey)
         return true

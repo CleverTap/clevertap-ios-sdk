@@ -249,13 +249,11 @@ if #available(iOS 17.2, *) {
 `registerPushToStart` also turns on lifecycle tracking for that type. The SDK records `Started`,
 `Updated`, `Ended` and `Dismissed` only for types you registered with it.
 
-> **Register one type at a time for now.** iOS gives each attributes type its own push-to-start
-> token. The SDK's `pts` register message carries the token but not the type name, and the
-> CleverTap backend keeps one push-to-start token per device. If you register two types, the
-> backend holds the token for only one of them, so only that type can be started from CleverTap.
+> **More than one attributes type.** Call `registerPushToStart` once for each type. The SDK tracks
+> each registered type and sends a `pts` register message for each one.
 >
-> In `SwiftStarter`, the football registration in `AppDelegate.swift` is commented out. To test the
-> football card, turn it on and comment out the other `registerPushToStart` call.
+> `SwiftStarter` registers both the Food Order (1:1) and Football Match (broadcast) types in
+> `AppDelegate.swift`.
 
 ---
 
@@ -368,7 +366,7 @@ after a new START push reaches the device.
 | What you see | What to check |
 |---|---|
 | CleverTap accepts the START but no card shows | The app's bundle id and APNs environment (sandbox for a debug build, production for TestFlight and App Store) must match the iOS push settings of the CleverTap account. |
-| One attributes type starts from CleverTap but another does not | Only one type can be registered for push-to-start right now. Check which `registerPushToStart` call is active in your app. |
+| One attributes type starts from CleverTap but another does not | Each type needs its own `registerPushToStart` call. Check that your app makes the call for the type that does not start. |
 | `Activity.request` with `pushType: .channel(id)` throws | Apple says the activity fails to start if the channel id is not a valid channel. Check that you copied the whole id, and that the channel is in the same APNs environment as the build. |
 | No card on an iOS 17 device | Broadcast needs iOS 18. Apple says a start push that names a channel does not start the activity on older versions. |
 | `Started` and impressions show, but no `Updated` events | Expected when the app is not running. iOS redraws the widget without your app, so the SDK cannot see the update. |
