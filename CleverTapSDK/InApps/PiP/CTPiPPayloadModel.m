@@ -313,12 +313,16 @@
     model.onClick = [CTPiPOnClickModel modelFromJSON:json[@"onClick"]];
     model.animation = [CTPiPAnimationModel modelFromJSON:json[@"animation"]];
     model.onTap = [CTPiPConfigModel onTapFromString:json[@"onTap"]];
-    model.closeOnPageSwitch = [json[@"closeOnPageSwitch"] boolValue];
+    id closeOnPageSwitch = json[@"closeOnPageSwitch"];
+    model.closeOnPageSwitch = [closeOnPageSwitch isKindOfClass:[NSNumber class]] ? [closeOnPageSwitch boolValue] : NO;
 
     return model;
 }
 
 + (CTPiPOnTapAction)onTapFromString:(NSString *)string {
+    if (![string isKindOfClass:[NSString class]]) {
+        return CTPiPOnTapActionControls;
+    }
     if ([string isEqualToString:@"redirect"]) {
         return CTPiPOnTapActionRedirect;
     } else if ([string isEqualToString:@"expand"]) {

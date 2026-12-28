@@ -68,6 +68,12 @@
 @property (nonatomic, assign) BOOL isVideoPlaying;
 
 @property (nonatomic, weak) UIViewController *sourceViewController;
+/// The window the PiP's source screen lived in at launch. Page-switch checks resolve the
+/// current top-most controller within THIS window, so another app window merely becoming
+/// key does not trigger a false page-switch dismiss while the source screen is still shown.
+@property (nonatomic, weak) UIWindow *sourceWindow;
+/// Set as soon as hide: begins.
+@property (nonatomic, assign) BOOL isHiding;
 /// Low-frequency timer that watches for a page switch while the PiP is visible.
 @property (nonatomic, strong, nullable) NSTimer *pageSwitchTimer;
 /// Guards against running initial layout more than once.
@@ -178,7 +184,8 @@
     // Capture the screen the PiP is shown on BEFORE creating the PiP window, while the
     // app's key window is still unambiguous.
     if (self.pipPayload.config.closeOnPageSwitch) {
-        self.sourceViewController = [self appTopMostViewController];
+        self.sourceWindow = [self appKeyWindow];
+        self.sourceViewController = [self topMostViewControllerFrom:self.sourceWindow.rootViewController];
     }
 
     if (@available(iOS 13, *)) {
@@ -415,6 +422,11 @@
     if (self.delegate) {
         [self.delegate notificationDidShow:self.notification];
     }
+    // The host may dismiss the PiP synchronously from its inAppNotificationDidShow:
+    // callback. If so, hide: has already run its teardown — bail out instead of
+    // re-adding lifecycle observers and starting the page-switch timer on a
+    // dismissing PiP (which would resurrect them and leak the controller via the timer).
+    if (self.isHiding) { return; }
     [self announceInAppShown];
     [self observeAppLifecycle];
 
@@ -436,6 +448,7 @@
 }
 
 - (void)hide:(BOOL)animated {
+    self.isHiding = YES;
     [self removeAppLifecycleObservers];
     [self stopPageSwitchMonitoring];
     [self.containerView.mediaView releaseMedia];
@@ -623,11 +636,6 @@
 
 // MARK: - Page-switch monitoring (closeOnPageSwitch)
 
-/// The top-most view controller of the app's key window (never the PiP window).
-- (nullable UIViewController *)appTopMostViewController {
-    return [self topMostViewControllerFrom:[self appKeyWindow].rootViewController];
-}
-
 /// The app's foreground key window, resolved via the active UIWindowScene (not the
 /// deprecated UIApplication.windows), and never the PiP's own window.
 - (nullable UIWindow *)appKeyWindow {
@@ -687,7 +695,9 @@
         [self dismissForPageSwitch];
         return;
     }
-    UIViewController *top = [self appTopMostViewController];
+    // Resolve the current top-most controller WITHIN the window the source lived in, not
+    // whichever window is key now.
+    UIViewController *top = [self topMostViewControllerFrom:self.sourceWindow.rootViewController];
     if (top && top != source) {
         [self dismissForPageSwitch];
     }
