@@ -116,6 +116,36 @@
 
 #pragma mark - copyWithZone:
 
+- (void)test_inAppFontScaleEnabled_isOnByDefaultAndCanBeTurnedOff {
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"acc" accountToken:@"tok"];
+    XCTAssertTrue(config.inAppFontScaleEnabled);
+    config.inAppFontScaleEnabled = NO;
+    XCTAssertFalse(config.inAppFontScaleEnabled);
+}
+
+- (void)test_inAppFontScaleEnabled_survivesCopyAndArchive {
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"acc" accountToken:@"tok"];
+    config.inAppFontScaleEnabled = NO;
+    XCTAssertFalse(((CleverTapInstanceConfig *)[config copy]).inAppFontScaleEnabled);
+
+    NSKeyedArchiver *archiver = [[NSKeyedArchiver alloc] initRequiringSecureCoding:NO];
+    [config encodeWithCoder:archiver];
+    [archiver finishEncoding];
+    NSKeyedUnarchiver *unarchiver = [[NSKeyedUnarchiver alloc] initForReadingFromData:archiver.encodedData error:nil];
+    unarchiver.requiresSecureCoding = NO;
+    XCTAssertFalse([[CleverTapInstanceConfig alloc] initWithCoder:unarchiver].inAppFontScaleEnabled);
+}
+
+- (void)test_inAppFontScaleEnabled_archiveFromAnOlderSDK_isOn {
+    NSKeyedArchiver *archiver = [[NSKeyedArchiver alloc] initRequiringSecureCoding:NO];
+    [archiver encodeObject:@"acc" forKey:@"accountId"];
+    [archiver encodeObject:@"tok" forKey:@"accountToken"];
+    [archiver finishEncoding];
+    NSKeyedUnarchiver *unarchiver = [[NSKeyedUnarchiver alloc] initForReadingFromData:archiver.encodedData error:nil];
+    unarchiver.requiresSecureCoding = NO;
+    XCTAssertTrue([[CleverTapInstanceConfig alloc] initWithCoder:unarchiver].inAppFontScaleEnabled);
+}
+
 - (void)test_copy_preservesAccountIdAndToken {
     CleverTapInstanceConfig *original = [[CleverTapInstanceConfig alloc] initWithAccountId:@"acc1" accountToken:@"tok1" accountRegion:@"eu1"];
     CleverTapInstanceConfig *copy = [original copy];

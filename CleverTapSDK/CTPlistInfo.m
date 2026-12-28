@@ -101,6 +101,9 @@ static NSArray *registeredURLSchemes;
         
         NSString *encryptionLevel = [CTPlistInfo getMetaDataForAttribute:CLTAP_ENCRYPTION_LEVEL];
         [self setEncryption:encryptionLevel];
+        
+        NSString *inAppFontScaleEnabled = [CTPlistInfo getMetaDataForAttribute:CLTAP_INAPP_FONT_SCALE_ENABLED];
+        _inAppFontScaleEnabled = !(inAppFontScaleEnabled && [inAppFontScaleEnabled isEqualToString:@"0"]);
     }
     return self;
 }
