@@ -83,11 +83,12 @@ static const CGFloat kPiPMaxHeightPercent = 40.0;
 }
 
 - (void)scheduleAutoHideTimer {
+    __weak typeof(self) weakSelf = self;
     self.autoHideTimer = [NSTimer scheduledTimerWithTimeInterval:kPiPAutoHideDelay
-                                                         target:self
-                                                       selector:@selector(autoHideTimerFired)
-                                                       userInfo:nil
-                                                        repeats:NO];
+                                                         repeats:NO
+                                                           block:^(NSTimer *timer) {
+        [weakSelf autoHideTimerFired];
+    }];
 }
 
 - (void)cancelAutoHideTimer {
@@ -130,6 +131,15 @@ static const CGFloat kPiPMaxHeightPercent = 40.0;
     CTPiPCTAOverlayView *cta = [[CTPiPCTAOverlayView alloc] init];
     cta.delegate = self;
     cta.translatesAutoresizingMaskIntoConstraints = NO;
+    if (self.config.onTap == CTPiPOnTapActionRedirect) {
+        CTPiPOnClickModel *onClick = self.config.onClick;
+        BOOL actionable = onClick &&
+            onClick.type != CTPiPOnClickActionTypeUnknown &&
+            onClick.type != CTPiPOnClickActionTypeClose;
+        if (actionable) {
+            [cta setAccessibleAsButton:YES label:onClick.c2a];
+        }
+    }
     [self addSubview:cta];
     [NSLayoutConstraint activateConstraints:@[
         [cta.topAnchor constraintEqualToAnchor:self.topAnchor],
@@ -722,8 +732,7 @@ static UIEdgeInsets CTPiPInsetsWithSidesSwapped(UIEdgeInsets insets) {
     switch (self.config.onTap) {
         case CTPiPOnTapActionRedirect: {
             // Fire the click action only when an actionable redirect is configured. With
-            // "No Action" a surface tap does nothing — the PiP and its controls stay
-            // (parity with Android: redirect + no onClick = no-op).
+            // "No Action" a surface tap does nothing — the PiP and its controls stay.
             CTPiPOnClickModel *onClick = self.config.onClick;
             BOOL actionable = onClick &&
                 onClick.type != CTPiPOnClickActionTypeUnknown &&

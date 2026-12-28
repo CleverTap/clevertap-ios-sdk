@@ -24,8 +24,8 @@ NS_ASSUME_NONNULL_BEGIN
 - (void)setCloseButtonVisible:(BOOL)visible;
 
 /// Show or hide every control button EXCEPT the close button. The close button
-/// stays visible at all times (per FR3 / IDFC feedback). Used to drive tap-to-reveal
-/// and persistent-controls behaviour without ever hiding close.
+/// stays visible at all times. Used to drive tap-to-reveal and persistent-controls
+/// behaviour without ever hiding close.
 - (void)setAuxiliaryControlsVisible:(BOOL)visible animated:(BOOL)animated;
 
 /// Switch to image/GIF control layout. Used when a video falls back to a static image.

@@ -544,6 +544,11 @@
 }
 
 - (void)pipContainerIsReadyToShow {
+    if (self.pipPayload.config.closeOnPageSwitch &&
+        (!self.sourceViewController || self.sourceViewController.viewIfLoaded.window == nil)) {
+        [self hide:NO];
+        return;
+    }
     [self animateIn:self.pendingAnimated];
 }
 
@@ -672,17 +677,17 @@
     [self stopPageSwitchMonitoring];
     // If the user navigated away before the PiP finished appearing (e.g. during a long
     // entry animation), the source screen is already gone. Close the PiP silently — no
-    // page-switch click event — instead of leaving it unmonitored on every later screen
-    // (parity with Android: a PiP still appearing closes silently).
+    // page-switch click event — instead of leaving it unmonitored on every later screen.
     if (!self.sourceViewController || self.sourceViewController.viewIfLoaded.window == nil) {
         [self hide:NO];
         return;
     }
+    __weak typeof(self) weakSelf = self;
     self.pageSwitchTimer = [NSTimer scheduledTimerWithTimeInterval:0.3
-                                                            target:self
-                                                          selector:@selector(checkForPageSwitch)
-                                                          userInfo:nil
-                                                           repeats:YES];
+                                                           repeats:YES
+                                                             block:^(NSTimer *timer) {
+        [weakSelf checkForPageSwitch];
+    }];
 }
 
 /// Dismiss the PiP when the user navigates away from the screen it was shown on:

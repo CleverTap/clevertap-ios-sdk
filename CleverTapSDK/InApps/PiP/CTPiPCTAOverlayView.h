@@ -10,6 +10,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// Sits below the controls layer so control buttons still receive taps.
 @interface CTPiPCTAOverlayView : UIView
 @property (nonatomic, weak, nullable) id<CTPiPCTAOverlayViewDelegate> delegate;
+
+- (void)setAccessibleAsButton:(BOOL)accessible label:(nullable NSString *)label;
 @end
 
 NS_ASSUME_NONNULL_END
