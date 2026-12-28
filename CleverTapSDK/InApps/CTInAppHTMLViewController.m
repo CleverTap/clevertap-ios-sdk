@@ -31,9 +31,9 @@ typedef enum {
 // view's size (a quirks mode page) costs a short burst, not an endless chain.
 #define kCTSafeAreaSettleRetryDelayMs 32
 #define kCTSafeAreaSettleMaxRetries 32
-// A creative animates itself in, and an eased entry can still be arriving
-// seconds later. Look again on this cadence while the layer moves, up to this
-// many times; re-checking stops as soon as it settles.
+// Fallback sampling for an entry animation, used when the page reports no
+// running animation - script driven motion. animationend covers the CSS case
+// exactly; this is the bound on everything else.
 #define kCTSafeAreaRecheckDelayMs 250
 #define kCTSafeAreaRechecks 48
 
@@ -300,6 +300,18 @@ typedef enum {
                     "height:calc(100%% - var(--ct-el-shift,0px))!important;}';"
                     "(document.head||document.documentElement).appendChild(y);}"
                     "if(!window.__ctApplySafeArea){"
+                    // Whether any finite animation is still running. An endless
+                    // one never ends, so it must not hold the check open; script
+                    // driven motion registers nothing and is not seen here.
+                    "window.__ctAnimRunning=function(){try{"
+                    "if(!document.getAnimations)return false;"
+                    "var a=document.getAnimations();"
+                    "for(var i=0;i<a.length;i++){"
+                    "if(a[i].playState!=='running')continue;"
+                    "var tm=null;try{tm=a[i].effect&&a[i].effect.getTiming();}catch(e){}"
+                    "if(tm&&tm.iterations===Infinity)continue;"
+                    "return true;}"
+                    "}catch(e){}return false;};"
                     "window.__ctApplySafeArea=function(){"
                     "if(window.__ctSafeAreaBusy)return;"
                     "window.__ctSafeAreaBusy=1;try{"
@@ -338,29 +350,35 @@ typedef enum {
                     "var k=ec.children[i],kr=k.getBoundingClientRect();"
                     "if(kr.width<1||kr.height<1)continue;"
                     "if(kr.top<mt)mt=kr.top;}"
-                    // A layer still off screen is mid-animation, and its
-                    // position says nothing about where it will land, so decide
-                    // only once it is on screen. Shift by just enough to clear
-                    // the inset and never by more than the inset, measured from
-                    // the layer's own natural offset: #content is the whole
-                    // screen for some creatives and a card for others.
+                    // Shift by just enough to clear the inset and never by
+                    // more than the inset, measured from the layer's own natural
+                    // offset: #content is the whole screen for some creatives
+                    // and a card for others. The clamp is what makes a child
+                    // above the container, or one still off screen mid
+                    // animation, ask for a sane shift instead of a huge one.
                     "var last=window.__ctLastTop;window.__ctLastTop=mt;"
-                    "if(mt>=0&&mt<t-%.0f){"
+                    "if(mt<t-%.0f){"
                     "var sh=Math.min(t,Math.max(0,Math.round(t-mt)));"
                     "var st=de.style;"
                     "st.setProperty('--ct-el-top',(ec.offsetTop+sh)+'px');"
                     "st.setProperty('--ct-el-shift',sh+'px');"
                     "de.setAttribute('data-ct-safe-area','');}"
-                    // An eased entry keeps arriving for a while, so refine the
-                    // shift until the layer stops moving. Bounded, and it stops
-                    // on the first check that finds it settled.
-                    "if(mt<0||last===undefined||Math.abs(mt-last)>1){"
+                    // A slow eased entry can move less than a pixel between two
+                    // samples and still be running, so the numbers alone cannot
+                    // say it has landed - ask the animation. Bounded either way.
+                    "if(last===undefined||Math.abs(mt-last)>1||"
+                    "window.__ctAnimRunning()){"
                     "if((window.__ctRecheck||0)<%d){"
                     "window.__ctRecheck=(window.__ctRecheck||0)+1;"
                     "if(window.__ctRecheckTimer)clearTimeout(window.__ctRecheckTimer);"
                     "window.__ctRecheckTimer=setTimeout(window.__ctApplySafeArea,%d);}}"
                     "}catch(e){}finally{window.__ctSafeAreaBusy=0;}};"
                     "window.addEventListener('resize',window.__ctApplySafeArea);"
+                    // The only exact signal that an entry animation has landed.
+                    // The sampling above stays as the fallback for motion driven
+                    // from script, which fires neither of these.
+                    "window.addEventListener('animationend',window.__ctApplySafeArea,true);"
+                    "window.addEventListener('transitionend',window.__ctApplySafeArea,true);"
                     "}"
                     // The creative resizes its own box without firing a window
                     // resize; watching the two boxes catches that.
