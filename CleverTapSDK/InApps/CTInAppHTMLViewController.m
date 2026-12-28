@@ -31,6 +31,11 @@ typedef enum {
 // view's size (a quirks mode page) costs a short burst, not an endless chain.
 #define kCTSafeAreaSettleRetryDelayMs 32
 #define kCTSafeAreaSettleMaxRetries 32
+// A creative animates itself in, and an eased entry can still be arriving
+// seconds later. Look again on this cadence while the layer moves, up to this
+// many times; re-checking stops as soon as it settles.
+#define kCTSafeAreaRecheckDelayMs 250
+#define kCTSafeAreaRechecks 48
 
 // id of the layer the in-app builder puts a creative's text, images and buttons
 // in. It is a sibling of #backgroundImage and #backgroundColor inside #content,
@@ -105,16 +110,25 @@ typedef enum {
     }
     _currentStatus = kWRSlideStatusNormal;
     
-    // Control the initial scale of the WKWebView. Reuse the creative's own
-    // viewport meta if it has one: appending a second leaves the first in
-    // charge, so viewport-fit=cover is ignored and every env() resolves to 0.
-    NSString *js = @"var meta = document.querySelector('meta[name=viewport]');"
-    "if (!meta) {"
-    "  meta = document.createElement('meta');"
-    "  meta.setAttribute('name', 'viewport');"
-    "  document.getElementsByTagName('head')[0].appendChild(meta);"
-    "}"
-    "meta.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover');";
+    // Control the initial scale of the WKWebView. Only a full-bleed creative
+    // needs viewport-fit=cover, and it must land on the meta already in charge,
+    // so that one is rewritten. Every other in-app keeps the creative's own
+    // viewport: rewriting it would let the page lay out under the status bar.
+    NSString *js;
+    if ([self isFullBleedAdvancedBuilder]) {
+        js = @"var meta = document.querySelector('meta[name=viewport]');"
+        "if (!meta) {"
+        "  meta = document.createElement('meta');"
+        "  meta.setAttribute('name', 'viewport');"
+        "  document.getElementsByTagName('head')[0].appendChild(meta);"
+        "}"
+        "meta.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover');";
+    } else {
+        js = @"var meta = document.createElement('meta');"
+        "meta.setAttribute('name', 'viewport');"
+        "meta.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no');"
+        "document.getElementsByTagName('head')[0].appendChild(meta);";
+    }
     WKUserScript *wkScript = [[WKUserScript alloc] initWithSource:js injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES];
     WKUserContentController *wkController = [[WKUserContentController alloc] init];
     [wkController addUserScript:wkScript];
@@ -270,19 +284,20 @@ typedef enum {
                     // Every push is a fresh chance to settle: drop a chain
                     // still waiting on the previous size and give the routine
                     // its full budget again.
-                    "window.__ctSafeAreaTries=0;"
+                    "window.__ctSafeAreaTries=0;window.__ctRecheck=0;window.__ctLastTop=undefined;"
                     "if(window.__ctSafeAreaTimer){"
                     "clearTimeout(window.__ctSafeAreaTimer);"
                     "window.__ctSafeAreaTimer=0;}"
                     // A stylesheet !important rule, not an inline style, which
-                    // the creative's script would overwrite. top and height move
-                    // together; positioned so #content cannot re-centre it.
+                    // the creative's script would overwrite. The page measures
+                    // the shift and writes --ct-el-top and --ct-el-shift, so the
+                    // offset is right wherever #content happens to sit.
                     "if(!document.getElementById('ct-safe-area-style')){"
                     "var y=document.createElement('style');y.id='ct-safe-area-style';"
                     "y.textContent='html[data-ct-safe-area] #%@{"
                     "position:absolute!important;"
-                    "top:var(--ct-safe-area-inset-top,0px)!important;"
-                    "height:calc(100%% - var(--ct-safe-area-inset-top,0px))!important;}';"
+                    "top:var(--ct-el-top,0px)!important;"
+                    "height:calc(100%% - var(--ct-el-shift,0px))!important;}';"
                     "(document.head||document.documentElement).appendChild(y);}"
                     "if(!window.__ctApplySafeArea){"
                     "window.__ctApplySafeArea=function(){"
@@ -323,7 +338,27 @@ typedef enum {
                     "var k=ec.children[i],kr=k.getBoundingClientRect();"
                     "if(kr.width<1||kr.height<1)continue;"
                     "if(kr.top<mt)mt=kr.top;}"
-                    "if(mt<t-%.0f){de.setAttribute('data-ct-safe-area','');}"
+                    // A layer still off screen is mid-animation, and its
+                    // position says nothing about where it will land, so decide
+                    // only once it is on screen. Shift by just enough to clear
+                    // the inset and never by more than the inset, measured from
+                    // the layer's own natural offset: #content is the whole
+                    // screen for some creatives and a card for others.
+                    "var last=window.__ctLastTop;window.__ctLastTop=mt;"
+                    "if(mt>=0&&mt<t-%.0f){"
+                    "var sh=Math.min(t,Math.max(0,Math.round(t-mt)));"
+                    "var st=de.style;"
+                    "st.setProperty('--ct-el-top',(ec.offsetTop+sh)+'px');"
+                    "st.setProperty('--ct-el-shift',sh+'px');"
+                    "de.setAttribute('data-ct-safe-area','');}"
+                    // An eased entry keeps arriving for a while, so refine the
+                    // shift until the layer stops moving. Bounded, and it stops
+                    // on the first check that finds it settled.
+                    "if(mt<0||last===undefined||Math.abs(mt-last)>1){"
+                    "if((window.__ctRecheck||0)<%d){"
+                    "window.__ctRecheck=(window.__ctRecheck||0)+1;"
+                    "if(window.__ctRecheckTimer)clearTimeout(window.__ctRecheckTimer);"
+                    "window.__ctRecheckTimer=setTimeout(window.__ctApplySafeArea,%d);}}"
                     "}catch(e){}finally{window.__ctSafeAreaBusy=0;}};"
                     "window.addEventListener('resize',window.__ctApplySafeArea);"
                     "}"
@@ -346,6 +381,8 @@ typedef enum {
                     kCTSafeAreaSettleMaxRetries,
                     kCTSafeAreaSettleRetryDelayMs,
                     kCTSafeAreaIntrusionTolerance,
+                    kCTSafeAreaRechecks,
+                    kCTSafeAreaRecheckDelayMs,
                     kCTCreativeElementsContainerId];
     [webView evaluateJavaScript:js completionHandler:nil];
 }
