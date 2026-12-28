@@ -956,6 +956,16 @@ static BOOL sharedInstanceErrorLogged;
 
 - (NSDictionary *)generateAppFields {
     NSMutableDictionary *evtData = [NSMutableDictionary new];
+    // Custom SDK versions go in first, so a name that matches a built-in key can't replace its value.
+    // Copied under the lock, since setCustomSdkVersion:version: can run on another thread.
+    NSDictionary *customSdkVersions;
+    @synchronized ([CleverTap class]) {
+        customSdkVersions = [auxiliarySdkVersions copy];
+    }
+    [customSdkVersions enumerateKeysAndObjectsUsingBlock:^(id  _Nonnull key, id  _Nonnull value, BOOL * _Nonnull stop) {
+        [evtData setObject:value forKey:key];
+    }];
+    
     evtData[CLTAP_APP_VERSION] = self.deviceInfo.appVersion;
     
     evtData[@"Build"] = self.deviceInfo.appBuild;
@@ -980,10 +990,23 @@ static BOOL sharedInstanceErrorLogged;
     
     evtData[@"useIP"] = @(self.enableNetworkInfoReporting);
     if (self.enableNetworkInfoReporting) {
-        if (self.deviceInfo.radio != nil) {
-            evtData[CLTAP_NETWORK_TYPE] = self.deviceInfo.radio;
+        // Left out while unknown, as on Android. No placeholder values.
+        NSString *radio = self.deviceInfo.radio;
+        if (radio.length > 0) {
+            evtData[CLTAP_NETWORK_TYPE] = radio;
         }
-        evtData[CLTAP_CONNECTED_TO_WIFI] = @(self.deviceInfo.wifi);
+        if (self.deviceInfo.wifiKnown) {
+            evtData[CLTAP_CONNECTED_TO_WIFI] = @(self.deviceInfo.wifi);
+        }
+        // Same keys as Android, left out while unknown.
+        NSNumber *metered = self.deviceInfo.metered;
+        if (metered != nil) {
+            evtData[@"metered"] = metered;
+        }
+        NSNumber *lowData = self.deviceInfo.lowData;
+        if (lowData != nil) {
+            evtData[@"lowData"] = lowData;
+        }
     }
     
     evtData[@"ifaA"] = @NO;
@@ -1011,12 +1034,6 @@ static BOOL sharedInstanceErrorLogged;
         evtData[@"lib"] = self.deviceInfo.library;
     }
     
-    if (auxiliarySdkVersions && auxiliarySdkVersions.count > 0) {
-        [auxiliarySdkVersions enumerateKeysAndObjectsUsingBlock:^(id  _Nonnull key, id  _Nonnull value, BOOL * _Nonnull stop) {
-            [evtData setObject:value forKey:key];
-        }];
-    }
-    
     if (_locale){
         evtData[@"locale"] = [_locale localeIdentifier];
     }else{
@@ -1041,6 +1058,56 @@ static BOOL sharedInstanceErrorLogged;
         evtData[@"wv_init"] = @(YES);
     }
     
+    evtData[@"dt"] = self.deviceInfo.deviceType;
+    evtData[@"lowPower"] = @(self.deviceInfo.lowPowerModeEnabled);
+    
+    NSNumber *thermalState = self.deviceInfo.thermalState;
+    if (thermalState != nil) {
+        evtData[@"thermal"] = thermalState;
+    }
+    
+    // Set on foreground, nil until then.
+    NSNumber *darkMode = self.deviceInfo.darkMode;
+    if (darkMode != nil) {
+        evtData[@"darkMode"] = darkMode;
+    }
+    NSString *textSize = self.deviceInfo.textSize;
+    if (textSize != nil) {
+        evtData[@"textSize"] = textSize;
+    }
+    NSNumber *reduceMotion = self.deviceInfo.reduceMotion;
+    if (reduceMotion != nil) {
+        evtData[@"reduceMotion"] = reduceMotion;
+    }
+    
+    // Read async on foreground, nil until it completes.
+    NSNumber *pushStatus = self.deviceInfo.pushStatus;
+    if (pushStatus != nil) {
+        evtData[@"pushStatus"] = pushStatus;
+    }
+
+    // Same keys as Android, left out while unknown.
+    NSNumber *batteryLevelBand = self.deviceInfo.batteryLevelBand;
+    if (batteryLevelBand != nil) {
+        evtData[@"batt"] = batteryLevelBand;
+    }
+    NSNumber *charging = self.deviceInfo.charging;
+    if (charging != nil) {
+        evtData[@"chg"] = charging;
+    }
+    NSNumber *ramTier = self.deviceInfo.ramTier;
+    if (ramTier != nil) {
+        evtData[@"ram"] = ramTier;
+    }
+    NSNumber *cpuCount = self.deviceInfo.cpuCount;
+    if (cpuCount != nil) {
+        evtData[@"cpu"] = cpuCount;
+    }
+    NSNumber *boldText = self.deviceInfo.boldText;
+    if (boldText != nil) {
+        evtData[@"boldText"] = boldText;
+    }
+
     return evtData;
 }
 
@@ -1169,6 +1236,10 @@ static BOOL sharedInstanceErrorLogged;
 
 - (void)applicationWillEnterForeground:(NSNotificationCenter *)notification {
     [self.domainFactory runSerialAsyncEnsureHandshake:nil];
+    // Fires before didBecomeActive, so a Settings change is more likely to reach App Launched.
+    if (![CTUIUtils runningInsideAppExtension]) {
+        [self.deviceInfo refreshPushStatus];
+    }
 }
 
 - (void)applicationWillTerminate:(NSNotification *)notification {
@@ -1228,6 +1299,9 @@ static BOOL sharedInstanceErrorLogged;
 
 - (void)_appEnteredForeground {
     if ([CTUIUtils runningInsideAppExtension]) return;
+    
+    [self.deviceInfo refreshDisplaySettings];
+    [self.deviceInfo refreshPushStatus];
     
     // Check application state
     UIApplication *application = [CTUIUtils getSharedApplication];
@@ -3883,6 +3957,8 @@ static BOOL sharedInstanceErrorLogged;
 // public
 - (void)enableDeviceNetworkInfoReporting:(BOOL)enabled {
     self.enableNetworkInfoReporting = enabled;
+    // Radio, metered and lowData are only sent with reporting on, so nothing watches them before that.
+    [self.deviceInfo setNetworkInfoUpdatesEnabled:enabled];
     [CTPreferences putInt:enabled forKey:[CTPreferences storageKeyWithSuffix:kNetworkInfoReportingKey config: self.config]];
 }
 
@@ -4483,11 +4559,37 @@ static BOOL sharedInstanceErrorLogged;
     self.deviceInfo.library = name;
 }
 
+// Keys generateAppFields writes itself. Keep in sync with it.
++ (NSSet<NSString *> *)reservedAppFieldKeys {
+    static NSSet<NSString *> *keys;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        keys = [NSSet setWithArray:@[
+            CLTAP_APP_VERSION, @"Build", CLTAP_SDK_VERSION, @"Model", CLTAP_LATITUDE, CLTAP_LONGITUDE, @"Make",
+            CLTAP_OS_VERSION, CLTAP_CARRIER, @"useIP", CLTAP_NETWORK_TYPE, CLTAP_CONNECTED_TO_WIFI, @"metered",
+            @"lowData", @"ifaA", @"ifv", [kMultiUserPrefix stringByAppendingString:@"ifv"], @"appex", @"OS",
+            @"wdt", @"hgt", @"cc", @"lib", @"locale", @"sslpin", @"proxyDomain", @"spikyProxyDomain", @"wv_init",
+            @"dt", @"lowPower", @"thermal", @"darkMode", @"textSize", @"reduceMotion", @"pushStatus", @"batt",
+            @"chg", @"ram", @"cpu", @"boldText",
+            // Added to af by CTInAppFCManager, which does not replace a value that is already there.
+            @"LIAMC"
+        ]];
+    });
+    return keys;
+}
+
 - (void)setCustomSdkVersion:(NSString *)name version:(int)version {
-    if (!auxiliarySdkVersions) {
-        auxiliarySdkVersions = [NSMutableDictionary new];
+    // A custom version with a built-in key's name would be sent as that field whenever the SDK leaves it out.
+    if (!name || [[CleverTap reservedAppFieldKeys] containsObject:name]) {
+        CleverTapLogDebug(self.config.logLevel, @"%@: Ignoring custom SDK version for reserved app field key %@", self, name);
+        return;
     }
-    auxiliarySdkVersions[name] = @(version);
+    @synchronized ([CleverTap class]) {
+        if (!auxiliarySdkVersions) {
+            auxiliarySdkVersions = [NSMutableDictionary new];
+        }
+        auxiliarySdkVersions[name] = @(version);
+    }
 }
 
 - (void)setLocale:(NSLocale *)locale

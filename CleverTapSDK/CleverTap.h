@@ -527,6 +527,7 @@ extern NSString * _Nonnull const CleverTapGeofencesDidUpdateNotification;
  
  @discussion
  Use this method to enable device network-related information tracking, including IP address.
+ It also controls the Radio, wifi, metered and lowData fields.
  This reporting is disabled by default.  To re-disable tracking call this method with enabled set to NO.
  
  @param enabled         BOOL Whether device network info reporting should be enabled/disabled.

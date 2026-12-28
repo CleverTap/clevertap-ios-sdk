@@ -35,8 +35,10 @@
 - (void)setUserSetLocation:(CLLocationCoordinate2D)location;
 - (NSArray *)mergeDisplayUnits:(NSArray *)incoming into:(NSArray *)existing;
 + (BOOL)isPersonalizationEnabled;
++ (NSSet<NSString *> *)reservedAppFieldKeys;
 - (id)getProperty:(NSString *)propertyName;
 - (void)flushQueue;
+- (void)applicationWillEnterForeground:(NSNotification *)notification;
 - (void)clearQueue;
 
 // Timestamp bookkeeping helpers
