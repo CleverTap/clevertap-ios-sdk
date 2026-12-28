@@ -341,13 +341,12 @@ final class CTLiveActivityManager: NSObject {
 
     // MARK: - Switch-user (CTSwitchUserDelegate)
 
-    /// On login / device-id change: end the previous user's active activities, raise
-    /// "Live Activity" (state "Ended"), deactivate their tokens, then re-send the PTS token for the new user.
-    @objc func deviceIdDidChange(_ newDeviceId: String) {
+    /// Before the device id changes: end the previous user's active activities, raise
+    /// "Live Activity" (state "Ended") and deactivate their tokens under the old user.
+    @objc func deviceIdWillChange() {
         lock.lock()
         let entries = activityTokens
         let handlers = endHandlers
-        let pts = ptsTokens
         lock.unlock()
 
         for (activityID, entry) in entries {
@@ -359,12 +358,19 @@ final class CTLiveActivityManager: NSObject {
             removeEndHandler(activityID: activityID)
             removePersistedActivity(activityID: activityID)
         }
+        CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: device id will change; ended \(entries.count) activity(ies) for old user.")
+    }
 
-        // Reassign: re-send the PTS token(s) for the new user.
+    /// After the device id changes: re-send the PTS token(s) for the new user.
+    @objc func deviceIdDidChange(_ newDeviceId: String) {
+        lock.lock()
+        let pts = ptsTokens
+        lock.unlock()
+
         for (name, hex) in pts {
             sendPushToStartTokenHex(hex, activityType: name)
         }
-        CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: device id changed; ended \(entries.count) activity(ies) for old user and re-sent \(pts.count) PTS token(s).")
+        CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: device id changed; re-sent \(pts.count) PTS token(s).")
     }
 
     // MARK: - Multi-instance account guard
