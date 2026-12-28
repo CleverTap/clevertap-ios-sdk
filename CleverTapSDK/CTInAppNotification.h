@@ -12,7 +12,8 @@
  */
 typedef NS_ENUM(NSInteger, CTInAppSafeAreaMode) {
     /*! The SDK moves the creative's element layer clear of the status bar when
-        an element would sit under it; the background still runs edge to edge. */
+        an element would sit under it; the background still runs edge to edge.
+        The default, and what the designer gets without doing anything. */
     CTInAppSafeAreaModeContent = 0,
     /*! The creative does it: the SDK moves nothing and only publishes the bar
         sizes as --ct-safe-area-inset-top / -right / -bottom / -left, which the
@@ -20,9 +21,7 @@ typedef NS_ENUM(NSInteger, CTInAppSafeAreaMode) {
     CTInAppSafeAreaModeFull,
     /*! The in-app is kept inside the safe areas top and bottom, so the status
         bar and home indicator show as the phone intends and neither the overlay
-        nor the background reaches into them. Portrait only. The default, used
-        whenever the payload carries no safeArea key or one this version does
-        not know - note that it is not the enum's zero value. */
+        nor the background reaches into them. Portrait only. */
     CTInAppSafeAreaModeNone
 };
 

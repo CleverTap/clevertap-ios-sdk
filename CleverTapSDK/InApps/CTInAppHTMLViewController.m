@@ -201,9 +201,9 @@ typedef enum {
     
     if ([self isInAppAdvancedBuilder]) {
         [self configureViewAutoresizing];
-        // updateWebView normally places the dismiss button, but it does not run
-        // on this path, so a full-bleed creative gets a screen-pinned one here.
-        // A header or a footer keeps its own, placed by updateWebView.
+        // updateWebView places the dismiss button for every other in-app but
+        // does not run on this path, so a full-bleed creative gets a screen
+        // pinned one here. A header or a footer draws its own, in the creative.
         if (self.notification.showClose && [self isFullBleedAdvancedBuilder]) {
             [self addFullScreenDismissButton];
         }
@@ -256,7 +256,10 @@ typedef enum {
     // A header or a footer is already placed clear of the system UI by the SDK,
     // and the test below cannot tell a screen-filling creative from a card.
     // Leave the page untouched rather than let the page-side routine decide.
-    if ([self isHeaderOrFooterInApp]) return;
+    // A URL in-app is somebody else's page - the SDK drops its navigation
+    // delegate for one - so nothing of ours belongs in it. It has no elements
+    // container to move either, and isFullBleedAdvancedBuilder already excludes it.
+    if ([self isHeaderOrFooterInApp] || self.notification.url) return;
 
     UIEdgeInsets insets = webView.safeAreaInsets;
     // A centred advanced-builder in-app of any aspect ratio gets a full-screen

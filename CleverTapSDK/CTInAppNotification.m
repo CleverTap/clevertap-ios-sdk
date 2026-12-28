@@ -108,16 +108,16 @@
             id swipeDismiss = jsonObject[CLTAP_INAPP_SWIPE_TO_DISMISS];
             self.swipeToDismiss = [swipeDismiss isKindOfClass:[NSNumber class]] ? [swipeDismiss boolValue] : YES;
             // Anything this version does not know - key missing, null, or a
-            // mode added later - falls back to none, so an in-app is held
-            // inside the bars unless the creative asks to reach past them.
-            self.safeArea = CTInAppSafeAreaModeNone;
+            // mode added later - falls back to content, which is how creatives
+            // authored before the key behave.
+            self.safeArea = CTInAppSafeAreaModeContent;
             id safeArea = jsonObject[CLTAP_INAPP_SAFE_AREA];
             if ([safeArea isKindOfClass:[NSString class]]) {
                 NSString *mode = [(NSString *)safeArea lowercaseString];
                 if ([mode isEqualToString:CLTAP_INAPP_SAFE_AREA_FULL]) {
                     self.safeArea = CTInAppSafeAreaModeFull;
-                } else if ([mode isEqualToString:CLTAP_INAPP_SAFE_AREA_CONTENT]) {
-                    self.safeArea = CTInAppSafeAreaModeContent;
+                } else if ([mode isEqualToString:CLTAP_INAPP_SAFE_AREA_NONE]) {
+                    self.safeArea = CTInAppSafeAreaModeNone;
                 }
             }
             NSString *inAppId = [CTInAppNotification inAppId:jsonObject];
