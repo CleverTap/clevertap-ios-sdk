@@ -305,7 +305,7 @@ final class CTFileDownloadManager: NSObject {
     }
 
     func deleteSingleFile(_ url: URL?, completed completedBlock: @escaping (Bool) -> Void) {
-        guard let url = url, !url.lastPathComponent.isEmpty else {
+        guard let url = url, let last = (url as NSURL).lastPathComponent, !last.isEmpty else {
             completedBlock(false)
             return
         }
@@ -324,7 +324,8 @@ final class CTFileDownloadManager: NSObject {
         // `-[NSString hash]` (stable, process-independent) formatted as the ObjC `%lu` unsigned value —
         // must match the ObjC original so existing on-disk files keep resolving across the migration.
         let hashValue = UInt(bitPattern: (url.absoluteString as NSString).hash)
-        return "\(hashValue)_\(url.lastPathComponent)"
+        let lastComponent = (url as NSURL).lastPathComponent ?? ""
+        return "\(hashValue)_\(lastComponent)"
     }
 
     private func logInternal(_ message: @autoclosure () -> String) {

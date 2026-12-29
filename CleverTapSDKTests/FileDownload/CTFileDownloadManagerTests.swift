@@ -131,6 +131,18 @@ extension FileDownloadSuites {
             #expect(!fileName.hasPrefix("-"))
         }
 
+        @Test("filePath uses NSURL lastPathComponent so a %2F-encoded slash stays one file name")
+        func filePathEncodedSlash() {
+            // ObjC -[NSURL lastPathComponent] decodes "%2F" and returns "b.png"; Swift's URL.lastPathComponent
+            // returns "a/b.png", whose '/' would make filePath point at a non-existent nested dir — the
+            // download always fails (and it orphans files the ObjC original wrote as "<hash>_b.png").
+            let url = URL(string: "https://clevertap.com/a%2Fb.png")!
+            let expectedHash = UInt(bitPattern: (url.absoluteString as NSString).hash)
+            let fullPath = fileDownloadManager.filePath(url)
+            #expect((fullPath as NSString).lastPathComponent == "\(expectedHash)_b.png")
+            #expect(!fullPath.contains("_a/"))
+        }
+
         @Test("isFileAlreadyPresent is true after download")
         func isFileAlreadyPresent() async {
             let urls = helper.generateFileURLs(3)
