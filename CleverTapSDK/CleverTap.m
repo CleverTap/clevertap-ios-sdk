@@ -2309,7 +2309,7 @@ static BOOL sharedInstanceErrorLogged;
 }
 
 - (void)cancelDelayedQueueFlush {
-    // Runs on the main queue, after any scheduleQueueFlush blocks already waiting there.
+    // On main, after any scheduleQueueFlush blocks already queued there.
     dispatch_async(dispatch_get_main_queue(), ^{
         [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(flushQueue) object:nil];
     });
@@ -2318,12 +2318,8 @@ static BOOL sharedInstanceErrorLogged;
 - (void)flushQueue {
     [self.domainFactory runSerialAsyncEnsureHandshake:nil];
     [self.dispatchQueueManager runSerialAsync:^{
-        // This flush sends everything queued so far, so a pending delayed flush would find nothing left to send.
-        // That includes the ones set by events processed while this flush waited its turn. Cancel it before the send,
-        // so it can't fire mid-send, and so the retry that a failed send schedules is kept.
-        // Only when there's a domain to send to. This runs after the handshake, so a domain it just got counts.
-        // Without one the handshake failed, nothing is sent and no retry is scheduled, so the delayed flush is kept to
-        // try the handshake again.
+        // Cancel the pending delayed flush before the send, so a failed send keeps its retry.
+        // Skip it with no domain, so the delayed flush can retry the handshake.
         BOOL cancelledDelayedFlush = (self.domainFactory.redirectDomain != nil);
         if (cancelledDelayedFlush) {
             [self cancelDelayedQueueFlush];
@@ -2333,8 +2329,7 @@ static BOOL sharedInstanceErrorLogged;
         } else {
             [self sendQueues];
         }
-        // Too many failed responses in a row clear the domain. The send then stops with events still queued and
-        // schedules no retry, so put back the delayed flush this flush cancelled.
+        // The send cleared the domain with events left, so put the delayed flush back.
         if (cancelledDelayedFlush && !self.domainFactory.redirectDomain &&
             (self.eventsQueue.count > 0 || self.profileQueue.count > 0 || self.notificationsQueue.count > 0)) {
             [self scheduleQueueFlush];
