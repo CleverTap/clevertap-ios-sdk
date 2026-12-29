@@ -7,7 +7,6 @@
 #import "CTValidationConfig.h"
 #import "CTConstants.h"
 #import "CTUtils.h"
-#import "CTValidationResult.h"
 
 static const int kMaxKeyChars = 120;
 static const int kMaxValueChars = 1024;

@@ -20,6 +20,7 @@ framework module CleverTapSDK {
         header "CTValidationConfig.h"
         header "CleverTapInstanceConfigPrivate.h"
         header "CTConstants.h"
+        header "CTProfileOperationUtils.h"
         export *
     }
 

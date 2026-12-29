@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <CleverTapSDK/CleverTap.h>
-#import "CTValidationResult.h"
+@class CTValidationResult;
 #import "CleverTapInstanceConfig.h"
 #import "CTDeviceInfo.h"
 #import "CleverTapInternal.h"

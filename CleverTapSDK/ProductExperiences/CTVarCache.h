@@ -2,7 +2,7 @@
 #import "CTVar-Internal.h"
 #import "CleverTapInstanceConfig.h"
 #import "CTDeviceInfo.h"
-#import "CTFileDownloader.h"
+@class CTFileDownloader;
 
 @protocol CTFileVarDelegate <NSObject>
 @required

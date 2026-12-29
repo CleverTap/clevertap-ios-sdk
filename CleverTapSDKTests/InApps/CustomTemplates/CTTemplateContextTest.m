@@ -16,7 +16,7 @@
 #import "CTCustomTemplateInAppData-Internal.h"
 #import "CTInAppNotificationDisplayDelegateMock.h"
 #import "CTConstants.h"
-#import "CTFileDownloaderCustomTemplatesMock.h"
+#import "CleverTapSDKTests-Swift.h"
 #import "CleverTapInstanceConfig.h"
 
 @interface CTTemplateContext (Tests)
