@@ -2,18 +2,14 @@
 //  CTFileDownloaderTests.swift
 //  CleverTapSDKTests
 //
-//  Swift Testing suite mirroring CTFileDownloaderTests.m (Phase 1 — tests-to-Swift).
+//  Swift Testing suite for CTFileDownloader (Swift), reached via `@testable import`.
 //
-//  CTFileDownloader is still Objective-C at this point: this suite runs against the EXISTING ObjC
-//  source, alongside the retained ObjC test, as an independent safety net before the source is converted.
-//
-//  It drives the ObjC CTFileDownloader through the CTFileDownloaderMock subclass (which intercepts the
-//  internal expiry/delete calls with blocks) and the CTFileDownloader(Tests) category, plus CTPreferences
-//  and SDWebImage (legacy-asset cleanup) — all reached via the test bridging header. Callback APIs are
-//  bridged to async/await with `withCheckedContinuation` and the shared `ResultBox` (defined in
-//  CTFileDownloadManagerTests.swift). `.serialized` because the suite shares the on-disk CleverTap_Files
-//  directory, the HTTP stub, and per-account CTPreferences keys; init()/deinit clear that state so no
-//  async tearDown is needed.
+//  Drives CTFileDownloader through the CTFileDownloaderMock subclass (which intercepts the internal
+//  expiry/delete calls with blocks), plus CTPreferences and SDWebImage (legacy-asset cleanup). Callback
+//  APIs are bridged to async/await with `withCheckedContinuation` and the shared `ResultBox` (defined in
+//  CTFileDownloadManagerTests.swift). Nested under the `.serialized` FileDownloadSuites parent because the
+//  file-download suites share the on-disk CleverTap_Files directory, the HTTP stub, and per-account
+//  CTPreferences keys; init()/deinit clear that state so no async tearDown is needed.
 
 import Testing
 import Foundation

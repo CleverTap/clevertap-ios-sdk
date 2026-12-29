@@ -8,13 +8,13 @@
 //  remove-all. Consumed by CTFileDownloader (still ObjC).
 //
 //  Access control:
-//  - `@objc public final class`: CTFileDownloader (ObjC, same framework) builds it via
-//    `sharedInstanceWithConfig:`, and the CocoaPods build surfaces only *public* @objc Swift to the
-//    framework's own ObjC, so it must be public. Its public API exposes only Foundation /
-//    CleverTapInstanceConfig types, so nothing private leaks into the distributed .swiftinterface.
+//  - `internal final class` (no @objc): its only consumer is CTFileDownloader (now Swift, same module),
+//    which builds it via `sharedInstance(config:)` and calls it Swift-to-Swift. With no Objective-C
+//    caller it needs neither `@objc` nor `public`, so it stays out of the framework's generated ObjC
+//    header AND the distributed .swiftinterface — a host app cannot reach it (notably removeAllFiles).
 //    See [[swift-objc-visibility-pods-vs-xcframework]].
-//  - Members not part of that public API (session / fileManager / semaphoreTimeout / init(config:) /
-//    downloadSingleFile / deleteSingleFile) are plain `internal`; all their callers are Swift-to-Swift.
+//  - `session` / `fileManager` / `semaphoreTimeout` are settable `var`s so tests can inject mocks
+//    (via @testable); init(config:), downloadSingleFile and deleteSingleFile are likewise internal.
 //
 //  Migration notes:
 //  - ⚠️ Filenames use `-[NSString hash]` (NOT Swift's randomized `String.hashValue`) in its UNSIGNED
@@ -40,7 +40,7 @@ private func synchronized<T>(_ lock: Any, _ body: () -> T) -> T {
     return body()
 }
 
-@objc public final class CTFileDownloadManager: NSObject {
+final class CTFileDownloadManager: NSObject {
 
     private let config: CleverTapInstanceConfig
     private let documentsDirectory: String
@@ -57,8 +57,7 @@ private func synchronized<T>(_ lock: Any, _ body: () -> T) -> T {
     private static var shared: CTFileDownloadManager?
     private static let sharedLock = NSLock()
 
-    @objc(sharedInstanceWithConfig:)
-    public static func sharedInstance(config: CleverTapInstanceConfig) -> CTFileDownloadManager {
+    static func sharedInstance(config: CleverTapInstanceConfig) -> CTFileDownloadManager {
         sharedLock.lock()
         defer { sharedLock.unlock() }
         if let existing = shared { return existing }
@@ -68,8 +67,8 @@ private func synchronized<T>(_ lock: Any, _ body: () -> T) -> T {
     }
 
     @available(*, unavailable)
-    public override init() {
-        fatalError("init() is unavailable; use sharedInstanceWithConfig: or initWithConfig:")
+    override init() {
+        fatalError("init() is unavailable; use sharedInstance(config:) or init(config:)")
     }
 
     init(config: CleverTapInstanceConfig) {
@@ -90,9 +89,8 @@ private func synchronized<T>(_ lock: Any, _ body: () -> T) -> T {
 
     // MARK: - Public methods
 
-    @objc(downloadFiles:withCompletionBlock:)
-    public func downloadFiles(_ urls: [URL],
-                              withCompletionBlock completion: @escaping ([String: NSNumber]) -> Void) {
+    func downloadFiles(_ urls: [URL],
+                       withCompletionBlock completion: @escaping ([String: NSNumber]) -> Void) {
         let group = DispatchGroup()
         let concurrentQueue = DispatchQueue.global(qos: .default)
         let semaphore = DispatchSemaphore(value: CTConstants.fileMaxConcurrency)
@@ -165,19 +163,16 @@ private func synchronized<T>(_ lock: Any, _ body: () -> T) -> T {
         }
     }
 
-    @objc(isFileAlreadyPresent:)
-    public func isFileAlreadyPresent(_ url: URL) -> Bool {
+    func isFileAlreadyPresent(_ url: URL) -> Bool {
         fileManager.fileExists(atPath: filePath(url))
     }
 
-    @objc(filePath:)
-    public func filePath(_ url: URL) -> String {
+    func filePath(_ url: URL) -> String {
         (documentsDirectory as NSString).appendingPathComponent(hashedFileName(for: url))
     }
 
-    @objc(deleteFiles:withCompletionBlock:)
-    public func deleteFiles(_ urls: [String],
-                            withCompletionBlock completion: @escaping ([String: NSNumber]) -> Void) {
+    func deleteFiles(_ urls: [String],
+                     withCompletionBlock completion: @escaping ([String: NSNumber]) -> Void) {
         let filesDeleteStatus = NSMutableDictionary()
 
         if urls.isEmpty {
@@ -188,7 +183,14 @@ private func synchronized<T>(_ lock: Any, _ body: () -> T) -> T {
         let deleteGroup = DispatchGroup()
         let deleteQueue = DispatchQueue.global(qos: .default)
         for urlString in urls {
-            guard let url = URL(string: urlString) else { continue }
+            guard let url = URL(string: urlString) else {
+                // Malformed URL: can't form a file path for it. Report it as a failed delete so the
+                // caller still gets a verdict for every input (the ObjC original crashed on the nil NSURL).
+                synchronized(filesDeleteStatus) {
+                    filesDeleteStatus[urlString] = NSNumber(value: false)
+                }
+                continue
+            }
             // Delete the file only when it is present.
             if isFileAlreadyPresent(url) {
                 deleteGroup.enter()
@@ -212,8 +214,7 @@ private func synchronized<T>(_ lock: Any, _ body: () -> T) -> T {
         }
     }
 
-    @objc(removeAllFilesWithCompletionBlock:)
-    public func removeAllFiles(withCompletionBlock completion: @escaping ([String: NSNumber]) -> Void) {
+    func removeAllFiles(withCompletionBlock completion: @escaping ([String: NSNumber]) -> Void) {
         let deleteGroup = DispatchGroup()
         let deleteQueue = DispatchQueue.global(qos: .default)
         let filesDeleteStatus = NSMutableDictionary()

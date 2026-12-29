@@ -6,15 +6,11 @@
 //  (oldest evicted), consumed by the SDK's own ObjC (CTFlexibleIdentityRepo, CTIdentityRepoFactory,
 //  CTEventBuilder, CleverTap), so it stays @objc public with every original selector pinned.
 //
-//  Migration notes:
-//  - ObjC `@synchronized(self.pendingValidationResults)` -> synchronized(pendingValidationResults){...}.
-//  - CleverTapLogInternal(config.logLevel, ...) -> logInternal(...): logs at CTLogger debug when the
-//    instance log level is >= 1 (same helper shape as CTFileDownloader).
-//  - pushValidationResults: and pushValidationResult: both map to an overloaded Swift push(_:)
+//  Notes:
+//  - `pushValidationResults:` and `pushValidationResult:` both map to an overloaded Swift `push(_:)`
 //    (resolved by argument type); both ObjC selectors are pinned so consumers are unchanged.
-//  - pendingValidationResults/config are `internal`: the Swift suite reaches them via @testable. (They
-//    were briefly `@objc internal` in Phase 2 for the kept ObjC suite's +Tests category; with that suite
-//    retired the @objc is dead and stripped.)
+//  - `pendingValidationResults` / `config` are `internal` (not `@objc`); the Swift suite reaches them via
+//    @testable. Mutation of pendingValidationResults is guarded exactly as the ObjC `@synchronized` was.
 
 import Foundation
 

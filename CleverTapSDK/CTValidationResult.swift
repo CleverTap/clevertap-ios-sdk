@@ -11,8 +11,9 @@
 //    (CTValidationOutcomeDrop, CTDropReasonEmptyKey, ...) into the generated header, and the handful of
 //    ObjC .m files that reference them reach it via CTConstants.h (which imports CleverTapSDK-Swift.h).
 //  - The ObjC factory class methods become static funcs with @objc(<selector>) pins so existing ObjC
-//    callers are unchanged; the public API is Foundation + CTValidationErrorCode (already module-visible
-//    via CTValidationConfig.h), so nothing new leaks into the distributed .swiftinterface.
+//    callers are unchanged. The class is consumed by the SDK's own ObjC, so it stays `public` and DOES
+//    appear in the distributed .swiftinterface; its API only names Foundation + CTValidationErrorCode (the
+//    latter already module-visible via CTValidationConfig.h), so no private/internal type leaks into it.
 //  - +success was implemented in the .m but only declared in the (Tests) category; it has no non-test
 //    SDK caller, so it stays internal here (the Swift test reaches it via @testable) and +Tests is retired.
 

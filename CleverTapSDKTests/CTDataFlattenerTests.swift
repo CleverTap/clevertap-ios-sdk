@@ -2,15 +2,14 @@
 //  CTDataFlattenerTests.swift
 //  CleverTapSDKTests
 //
-//  Swift port of CTDataFlattenerTest.m. During the Phase-1 migration both suites run against the
-//  still-ObjC CTDataFlattener (reached via the test bridging header); Phase 2 points them at the
-//  Swift source. CTDataFlattener.flatten(_:) is a class method that collapses a nested dictionary
-//  into dot-notation keys and routes string/array values through CTProfileOperationUtils
-//  .processDatePrefixes (so "$D_1000" becomes 1000).
+//  Swift Testing suite for CTDataFlattener (Swift), reached via `@testable import`.
+//  CTDataFlattener.flatten(_:) collapses a nested dictionary into dot-notation keys and routes
+//  string/array values through CTProfileOperationUtils.processDatePrefixes (so "$D_1000" becomes 1000).
 //
 
 import Testing
 import Foundation
+import ObjectiveC
 @testable import CleverTapSDK
 
 struct CTDataFlattenerTests {
@@ -19,6 +18,22 @@ struct CTDataFlattenerTests {
     func emptyDictReturnsEmpty() {
         let result = CTDataFlattener.flatten([:])
         #expect(result.count == 0)
+    }
+
+    @Test("ObjC passing a nil dictionary bridges to an empty result (no crash)")
+    func nilFromObjCReturnsEmpty() {
+        // CleverTap.m calls -getFlattenedEventProperties:event[CLTAP_EVENT_DATA], which is nil for a
+        // property-less event, so the @objc(flatten:) thunk receives a nil NSDictionary. Swift bridges a
+        // nil NSDictionary to an empty [AnyHashable: Any] (via _unconditionallyBridgeFromObjectiveC), so
+        // the call must return empty, not trap. The param is non-optional in Swift, so to exercise the
+        // ObjC-nil path we invoke the @objc thunk directly through the runtime.
+        typealias FlattenIMP = @convention(c) (AnyObject, Selector, NSDictionary?) -> NSDictionary?
+        let sel = NSSelectorFromString("flatten:")
+        let method = class_getClassMethod(CTDataFlattener.self, sel)
+        #expect(method != nil)
+        let fn = unsafeBitCast(method_getImplementation(method!), to: FlattenIMP.self)
+        let result = fn(CTDataFlattener.self, sel, nil)
+        #expect(result?.count == 0)
     }
 
     @Test("flat dictionary with a number stays flat")

@@ -5,18 +5,12 @@
 //  Swift replacement for CTNestedJsonBuilder.h/.m. Builds a nested NSDictionary from a dot-/bracket-
 //  notation path and a value, e.g. "user.name" -> {"user":{"name":v}}, "items[0]" -> {"items":[v]},
 //  "matrix[0][1]" -> {"matrix":[[null, v]]}. Consumed by the SDK's own ObjC (CTLocalDataStore), so it
-//  stays `@objc public` and keeps the `buildFromPath:value:` selector; it exposes only Foundation types,
-//  so nothing leaks into the distributed .swiftinterface.
+//  stays `@objc public` and keeps the `buildFromPath:value:` selector; its API only names Foundation
+//  types, so no private/internal type leaks into the distributed .swiftinterface.
 //
-//  Migration notes:
-//  - `+initialize`'s one-time regex becomes a `private static let` (Swift statics are lazily, atomically
-//    initialized); `try!` is safe on the constant literal pattern.
-//  - The intermediate containers stay NSMutableDictionary / NSMutableArray (reference semantics, built
-//    in place and bridged back to ObjC unchanged). NSMutableArray has no settable Swift subscript, so
-//    element writes use `replaceObject(at:with:)` / reads use `object(at:)`.
-//  - The ObjC `CTPathSegment` helper class becomes a private struct of the same name.
-//  - `CleverTapLogStaticInternal(...)` (the config-less static log macro) becomes `logStaticInternal(...)`:
-//    reads CTLogger's global debug level and logs at CTLogger debug when it is >= 1.
+//  The intermediate containers stay NSMutableDictionary / NSMutableArray (reference semantics, built in
+//  place and bridged back to ObjC). NSMutableArray has no settable Swift subscript, so element writes use
+//  `replaceObject(at:with:)` and reads use `object(at:)`.
 
 import Foundation
 

@@ -6,19 +6,12 @@
 //  keyed by dot notation ("user.name"), skipping NSNull and routing string/array leaves through
 //  CTProfileOperationUtils.processDatePrefixes (so "$D_1000" becomes 1000). Consumed by the SDK's
 //  own ObjC (CleverTap.m calls `[CTDataFlattener flatten:]`), so it stays `@objc public` and keeps
-//  the `flatten:` selector; its public API is Foundation-only, so nothing leaks into the
-//  distributed .swiftinterface.
+//  the `flatten:` selector; its API only names Foundation types, so no private/internal type leaks
+//  into the distributed .swiftinterface.
 //
-//  Migration notes:
-//  - `flatten:` is a class method -> a `static func`; `flattenInternal:prefix:` stays private.
-//  - Param is untyped `[AnyHashable: Any]` and the result `[String: Any]`, mirroring the original
-//    `+ (NSDictionary<NSString*,id>*)flatten:(NSDictionary*)` and bridging back to an immutable
-//    NSDictionary (the ObjC returned `[result copy]`, which callers never mutate).
-//  - The `isKindOfClass:` ladder becomes `as?`/`is` checks in the same dictionary -> array -> NSNull
-//    -> string -> primitive order.
-//  - CTProfileOperationUtils was extracted into its own leaf header CTProfileOperationUtils.h, which
-//    is in the module map's `Private` submodule (and podspec public headers) so the Swift side of the
-//    framework can reach it without exposing the whole CTProfileChangeTracker header graph.
+//  CTProfileOperationUtils is reached via its own leaf header CTProfileOperationUtils.h (module map's
+//  `Private` submodule + podspec public headers), so the Swift side can call +processDatePrefixes:
+//  without exposing the whole CTProfileChangeTracker header graph.
 
 import Foundation
 

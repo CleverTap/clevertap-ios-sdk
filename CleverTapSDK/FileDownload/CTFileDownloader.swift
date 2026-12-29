@@ -15,23 +15,15 @@
 //    Its public API exposes only Foundation / CleverTapInstanceConfig types, so nothing private leaks
 //    into the distributed .swiftinterface. See [[swift-objc-visibility-pods-vs-xcframework]].
 //
-//  Migration notes:
-//  - ObjC `@synchronized(self)` → `synchronized(self)` (objc_sync_enter/exit on the same object), so the
-//    exact mutual exclusion is preserved — including the original's asymmetry (urlsExpiry is read
-//    unsynchronized in removeInactiveExpiredAssets, exactly as before).
-//  - `urlsExpiry` stays an `NSMutableDictionary` (not a Swift Dictionary): it is persisted/compared as an
-//    NSDictionary and nothing depends on a Swift value copy. Values are NSNumbers wrapping the ObjC
-//    `@(long + NSTimeInterval)` doubles, unchanged.
-//  - CLTAP_* macros (#defines, Swift-invisible) live in CTConstants.swift (the File Assets / In-App
-//    Notifications sections) — referenced as CTConstants.*, not inlined.
-//  - `CleverTapLogInternal(level, ...)` is a macro → `logInternal(...)`, mirroring it (format only when
-//    the config log level is >= 1; logs at CTLogger debug), same as CTFileDownloadManager.swift.
-//  - Malformed URL strings: `URL(string:)` returning nil is skipped / returns nil gracefully, matching
-//    CTFileDownloadManager.swift's own nil-URL handling. (The ObjC original fed a nil NSURL straight
-//    into the now-Swift manager, which traps on a nil non-optional URL — i.e. it would crash. Valid
-//    URLs — every real caller — flow through identically.)
-//  - The SDWebImage legacy-asset cleanup stays behind `#if !CLEVERTAP_NO_INAPP_SUPPORT`, which is a
-//    Swift active compilation condition in the no-in-app build configs (matching the ObjC `#if`).
+//  Notes:
+//  - `urlsExpiry` stays an `NSMutableDictionary` (persisted/compared as an NSDictionary; values are
+//    NSNumbers wrapping `long + NSTimeInterval` doubles) — nothing depends on a Swift value copy.
+//  - Synchronization mirrors the ObjC `@synchronized(self)` exactly, including the original asymmetry:
+//    `urlsExpiry` is read unsynchronized in removeInactiveExpiredAssets.
+//  - Malformed URL strings are dropped by this layer's `URL(string:)` guards (no file can exist for one);
+//    the manager likewise handles them (its delete reports such a URL as failed). Real callers pass valid URLs.
+//  - The SDWebImage legacy-asset cleanup stays behind `#if !CLEVERTAP_NO_INAPP_SUPPORT` (a Swift active
+//    compilation condition, matching the ObjC `#if`); SDWebImage is used only there.
 
 import Foundation
 import UIKit

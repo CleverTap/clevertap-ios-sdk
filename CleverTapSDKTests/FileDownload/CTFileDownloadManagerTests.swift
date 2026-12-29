@@ -2,25 +2,18 @@
 //  CTFileDownloadManagerTests.swift
 //  CleverTapSDKTests
 //
-//  Swift Testing suite mirroring CTFileDownloadManagerTests.m (Phase 1 — tests-to-Swift).
+//  Swift Testing suite for CTFileDownloadManager (Swift), reached via `@testable import`.
 //
-//  CTFileDownloadManager is still Objective-C at this point: this suite runs against the EXISTING ObjC
-//  source, alongside the retained ObjC test, as an independent safety net before the source is
-//  converted (Phase 2).
+//  The manager's callback APIs are bridged to async/await via `withCheckedContinuation`; the two tests
+//  that assert the manager does not block (downloadsPending / oneUrlTimeOut) use a small lock-based
+//  `ResultBox` so the call is made synchronously and its completion is awaited later. OHHTTPStubs comes in
+//  through the test bridging header; the NSFileManager/NSURLSession mocks are Swift (same test module).
 //
-//  This is the first ASYNC Swift Testing suite in the repo. The manager's callback APIs are bridged to
-//  async/await via `withCheckedContinuation`; the two tests that assert the manager does not block
-//  (downloadsPending / oneUrlTimeOut) use a small lock-based `ResultBox` so the ObjC call is made
-//  synchronously (as in the ObjC test) and its completion is awaited later. OHHTTPStubs, the ObjC test
-//  helper, and the NSFileManager/NSURLSession mocks all come in through the test bridging header.
-//
-//  Notes vs the ObjC suite:
-//  - `.serialized`: every test shares the on-disk CleverTap_Files directory and the HTTP stub, so they
-//    must not interleave. init()/deinit clear the directory and (re)install the shared stub per test —
-//    this replaces the ObjC setUp/tearDown and makes teardown synchronous (no async tearDown needed).
-//  - The `enforceOrder:` completion-ordering assertions in the ObjC concurrency tests are a timing
-//    property, not a behavioural invariant; this suite asserts the deterministic invariants instead
-//    (per-file download counts, final statuses, presence). Flagged for review.
+//  - Nested under the `.serialized` FileDownloadSuites parent: every test shares the on-disk
+//    CleverTap_Files directory and the HTTP stub, so they must not interleave. init()/deinit clear the
+//    directory and (re)install the shared stub per test — teardown stays synchronous (no async tearDown).
+//  - Completion-ordering assertions are a timing property, not a behavioural invariant; this suite asserts
+//    the deterministic invariants instead (per-file download counts, final statuses, presence).
 
 import Testing
 import Foundation
