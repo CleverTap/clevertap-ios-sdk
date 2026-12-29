@@ -468,7 +468,7 @@ final class CTLiveActivityManager: NSObject {
     private func sendActivityDeactivate(liveActivityId: String, wzrk: [String: Any]) {
         guard wzrkTargetsThisInstance(wzrk, "activity token unregister") else { return }
         tokenMessageLock.lock(); defer { tokenMessageLock.unlock() }
-        guard consumeTokenRegistered(activityID: liveActivityId) else {
+        guard removePersistedActivityReturningTokenRegistered(activityID: liveActivityId) else {
             CTLogger.logWithLevel(CTLogger.getDebugLevel(), type: CTLogType.debug.rawValue, message: "CTLiveActivityManager: skipped token-deactivation for liveActivityId '\(liveActivityId)'; no update token was registered for it, or it was already deactivated")
             return
         }
@@ -726,16 +726,14 @@ final class CTLiveActivityManager: NSObject {
         return true
     }
 
-    private func consumeTokenRegistered(activityID: String) -> Bool {
+    private func removePersistedActivityReturningTokenRegistered(activityID: String) -> Bool {
         lock.lock(); defer { lock.unlock() }
         var store = storedActivityMap()
-        guard var record = store[activityID], record[kCTLAStoreActivityName] != nil else { return false }
-        let savedBeforeMarkerExisted = record[kCTLAStoreTokenRegistered] == nil
-        guard savedBeforeMarkerExisted || record[kCTLAStoreTokenRegistered] == "1" else { return false }
-        record[kCTLAStoreTokenRegistered] = "0"
-        store[activityID] = record
+        guard let record = store.removeValue(forKey: activityID) else { return false }
         CTPreferences.put(store, forKey: storeKey)
-        return true
+        guard record[kCTLAStoreActivityName] != nil else { return false }
+        let savedBeforeMarkerExisted = record[kCTLAStoreTokenRegistered] == nil
+        return savedBeforeMarkerExisted || record[kCTLAStoreTokenRegistered] == "1"
     }
 
     private func isImpressionReported(activityID: String) -> Bool {

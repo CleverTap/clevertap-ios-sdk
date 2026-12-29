@@ -42,6 +42,7 @@ How broadcast differs from a 1:1 activity:
 8. [Step 7 - Record clicks (deep links)](#step-7---record-clicks-deep-links)
 9. [onUserLogin behaviour](#onuserlogin-behaviour)
 10. [Troubleshooting](#troubleshooting)
+11. [Note: more than one attributes type](#note-more-than-one-attributes-type)
 
 ---
 
@@ -249,12 +250,6 @@ if #available(iOS 17.2, *) {
 `registerPushToStart` also turns on lifecycle tracking for that type. The SDK records `Started`,
 `Updated`, `Ended` and `Dismissed` only for types you registered with it.
 
-> **More than one attributes type.** Call `registerPushToStart` once for each type. The SDK tracks
-> each registered type and sends a `pts` register message for each one.
->
-> `SwiftStarter` registers both the Food Order (1:1) and Football Match (broadcast) types in
-> `AppDelegate.swift`.
-
 ---
 
 ## Step 6 - Record impressions
@@ -366,9 +361,19 @@ after a new START push reaches the device.
 | What you see | What to check |
 |---|---|
 | CleverTap accepts the START but no card shows | The app's bundle id and APNs environment (sandbox for a debug build, production for TestFlight and App Store) must match the iOS push settings of the CleverTap account. |
-| One attributes type starts from CleverTap but another does not | Each type needs its own `registerPushToStart` call. Check that your app makes the call for the type that does not start. |
 | `Activity.request` with `pushType: .channel(id)` throws | Apple says the activity fails to start if the channel id is not a valid channel. Check that you copied the whole id, and that the channel is in the same APNs environment as the build. |
 | No card on an iOS 17 device | Broadcast needs iOS 18. Apple says a start push that names a channel does not start the activity on older versions. |
 | `Started` and impressions show, but no `Updated` events | Expected when the app is not running. iOS redraws the widget without your app, so the SDK cannot see the update. |
 | No `Started`, `Ended` or `Dismissed` events for a card | Its type is not registered with `registerPushToStart`. The SDK tracks lifecycle events only for registered types. |
 | The card leaves the screen when the user logs in | Expected. `onUserLogin` ends the running cards of the old user. See [onUserLogin behaviour](#onuserlogin-behaviour). |
+
+---
+
+## Note: more than one attributes type
+
+Your app can use more than one attributes type, for example a 1:1 order tracker and a broadcast
+match card. Call `registerPushToStart` once for each type. The SDK tracks each type you register
+and sends a push-to-start token for each one.
+
+The `SwiftStarter` sample registers both its Food Order (1:1) and Football Match (broadcast) types.
+See [`AppDelegate.swift`](https://github.com/CleverTap/clevertap-ios-sdk/blob/master/SwiftStarter/SwiftStarter/AppDelegate.swift).
