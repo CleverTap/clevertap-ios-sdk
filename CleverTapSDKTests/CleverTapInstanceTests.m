@@ -10,6 +10,8 @@
 #import "BaseTestCase.h"
 #import <OHHTTPStubs/HTTPStubs.h>
 #import <OHHTTPStubs/HTTPStubsResponse+JSON.h>
+#import <OHHTTPStubs/NSURLRequest+HTTPBodyTesting.h>
+#import "CTSwitchUserDelegate.h"
 #import "CTPlistInfo.h"
 #import "CTPreferences.h"
 #import "CleverTap+Tests.h"
@@ -87,6 +89,20 @@
 // User switch - private method in CleverTap.m, no header declaration
 - (void)_asyncSwitchUser:(NSDictionary *)properties withCachedGuid:(NSString *)cachedGUID andCleverTapID:(NSString *)cleverTapID forAction:(NSString *)action;
 @property (nonatomic, strong) CTValidationConfig *validationConfig;
+@end
+
+@interface CTDeviceIdWillChangeBlockDelegate : NSObject <CTSwitchUserDelegate>
+@property (nonatomic, copy) void (^onDeviceIdWillChange)(void);
+@end
+
+@implementation CTDeviceIdWillChangeBlockDelegate
+
+- (void)deviceIdWillChange {
+    if (self.onDeviceIdWillChange) {
+        self.onDeviceIdWillChange();
+    }
+}
+
 @end
 
 @interface CleverTapInstanceTests : BaseTestCase
@@ -2912,6 +2928,74 @@
 
     XCTAssertTrue(instance.sessionManager.appLaunchProcessed,
                   @"appLaunchProcessed must stay YES after _asyncSwitchUser so events after onUserLogin are not deferred");
+    [HTTPStubs removeStub:stub];
+}
+
+- (void)test_asyncSwitchUser_sendsEventsQueuedInDeviceIdWillChangeUnderOldDeviceId {
+    NSMutableArray<NSArray *> *sentBatches = [NSMutableArray array];
+    id<HTTPStubsDescriptor> stub = [HTTPStubs stubRequestsPassingTest:^BOOL(NSURLRequest *r) { return YES; }
+                     withStubResponse:^HTTPStubsResponse*(NSURLRequest *r) {
+        NSData *body = [r OHHTTPStubs_HTTPBody];
+        id batch = body ? [NSJSONSerialization JSONObjectWithData:body options:0 error:nil] : nil;
+        if ([batch isKindOfClass:[NSArray class]]) {
+            @synchronized (sentBatches) {
+                [sentBatches addObject:batch];
+            }
+        }
+        return [HTTPStubsResponse responseWithData:[NSData data] statusCode:200 headers:nil];
+    }];
+
+    CleverTapInstanceConfig *cfg = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testSwitchUserOrder"
+                                                                         accountToken:@"testSwitchUserOrder"
+                                                                        accountRegion:@"eu1"];
+    CleverTap *instance = [CleverTap instanceWithConfig:cfg];
+
+    NSString *marker = @"switch-user-order-marker";
+    __block NSString *oldDeviceId = nil;
+    __weak CleverTap *weakInstance = instance;
+    CTDeviceIdWillChangeBlockDelegate *delegate = [[CTDeviceIdWillChangeBlockDelegate alloc] init];
+    delegate.onDeviceIdWillChange = ^{
+        oldDeviceId = weakInstance.deviceInfo.deviceId;
+        [weakInstance pushLiveActivityEventNamed:@"Live Activity"
+                                            data:@{@"state": @"Ended", @"wzrk_activityId": marker}];
+        [weakInstance pushLiveActivityData:@{@"type": @"la", @"action": @"unregister", @"liveActivityId": marker}];
+    };
+    [instance addLiveActivitySwitchUserDelegate:delegate];
+
+    [instance _asyncSwitchUser:@{@"Identity": @"userB"}
+                withCachedGuid:nil
+                andCleverTapID:nil
+                     forAction:@"OnUserLogin"];
+
+    XCTestExpectation *drained = [self expectationWithDescription:@"switch user serial block drained"];
+    [instance.dispatchQueueManager runSerialAsync:^{
+        [drained fulfill];
+    }];
+    [self waitForExpectationsWithTimeout:10.0 handler:nil];
+
+    NSString *newDeviceId = instance.deviceInfo.deviceId;
+    XCTAssertNotNil(oldDeviceId);
+    XCTAssertNotEqualObjects(oldDeviceId, newDeviceId);
+
+    NSMutableSet<NSString *> *markedTypesSent = [NSMutableSet set];
+    NSArray<NSArray *> *batches;
+    @synchronized (sentBatches) {
+        batches = [sentBatches copy];
+    }
+    for (NSArray *batch in batches) {
+        NSDictionary *header = batch.firstObject;
+        for (NSUInteger i = 1; i < batch.count; i++) {
+            NSDictionary *item = batch[i];
+            NSData *itemData = [NSJSONSerialization dataWithJSONObject:item options:0 error:nil];
+            NSString *itemJSON = [[NSString alloc] initWithData:itemData encoding:NSUTF8StringEncoding];
+            if (![itemJSON containsString:marker]) continue;
+            XCTAssertEqualObjects(header[@"g"], oldDeviceId);
+            [markedTypesSent addObject:item[@"type"]];
+        }
+    }
+    NSSet<NSString *> *expectedTypes = [NSSet setWithArray:@[@"event", @"data"]];
+    XCTAssertEqualObjects(markedTypesSent, expectedTypes);
+
     [HTTPStubs removeStub:stub];
 }
 

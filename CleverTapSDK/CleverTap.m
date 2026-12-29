@@ -3709,6 +3709,7 @@ static BOOL sharedInstanceErrorLogged;
 #endif
 
         [[self delegateManager] notifyDelegatesDeviceIdWillChange];
+        [self clearQueue];
         
         // clear ARP and other context for the old user
         [self clearUserContext];
