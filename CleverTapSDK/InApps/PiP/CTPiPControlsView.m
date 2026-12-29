@@ -20,6 +20,7 @@ static NSString * const kPiPImageClose   = @"ct_pip_close.png";
 @property (nonatomic, strong) CTPiPConfigModel *config;
 @property (nonatomic, assign) BOOL isVideoType;
 @property (nonatomic, assign) BOOL hasDeeplink;
+@property (nonatomic, assign) BOOL hasExpandCollapse;
 @property (nonatomic, assign) BOOL isExpanded;
 
 @property (nonatomic, strong, nullable) UIButton *closeButton;
@@ -43,6 +44,12 @@ static NSString * const kPiPImageClose   = @"ct_pip_close.png";
         _hasDeeplink = (config.onClick.type != CTPiPOnClickActionTypeUnknown &&
                         config.onClick.type != CTPiPOnClickActionTypeClose &&
                         config.onTap != CTPiPOnTapActionRedirect);
+        // Expand/collapse button: shown when the campaign ticks controls.expandCollapse, EXCEPT
+        // in expand mode, where a tap anywhere on the PiP already expands/collapses it, so the
+        // button would only repeat it. The dashboard still sends expandCollapse: true in expand
+        // mode so SDKs that predate onTap keep the expand button as their only way to expand.
+        _hasExpandCollapse = (config.controls.expandCollapse &&
+                              config.onTap != CTPiPOnTapActionExpand);
         self.userInteractionEnabled = YES;
         [self setupButtons];
     }
@@ -60,7 +67,7 @@ static NSString * const kPiPImageClose   = @"ct_pip_close.png";
     self.closeButton = close;
 
     // Expand/Collapse
-    if (self.config.controls.expandCollapse) {
+    if (self.hasExpandCollapse) {
         UIButton *btn = [self makeButtonWithImage:[CTUIUtils getImageForName:kPiPImageExpand]];
         [btn addTarget:self action:@selector(expandCollapseButtonTapped) forControlEvents:UIControlEventTouchUpInside];
         btn.accessibilityLabel = @"Expand";

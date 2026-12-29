@@ -1386,6 +1386,26 @@
     XCTAssertNil([[self pipControlsWithOnTap:@"controls" onClick:@{ @"type": @"close" }] valueForKey:@"deeplinkButton"]);
 }
 
+- (CTPiPControlsView *)pipControlsWithOnTap:(NSString *)onTap controls:(NSDictionary *)controls {
+    CTPiPConfigModel *config = [CTPiPConfigModel modelFromJSON:@{ @"onTap": onTap, @"controls": controls }];
+    return [[CTPiPControlsView alloc] initWithConfig:config isVideoType:NO];
+}
+
+// The expand/collapse button shows when controls.expandCollapse is ticked in controls / redirect
+// mode, but is hidden in expand mode — a tap anywhere on the PiP already expands/collapses it.
+// The dashboard still sends expandCollapse: true in expand mode so SDKs that predate onTap keep
+// the expand button as their only way to expand.
+- (void)testPiPExpandButtonHiddenInExpandMode {
+    NSDictionary *ticked = @{ @"expandCollapse": @YES };
+    XCTAssertNotNil([[self pipControlsWithOnTap:@"controls" controls:ticked] valueForKey:@"expandCollapseButton"]);
+    XCTAssertNotNil([[self pipControlsWithOnTap:@"redirect" controls:ticked] valueForKey:@"expandCollapseButton"]);
+    XCTAssertNil([[self pipControlsWithOnTap:@"expand" controls:ticked] valueForKey:@"expandCollapseButton"]);
+    // Not ticked: no expand button in any mode, as before.
+    for (NSString *mode in @[@"controls", @"redirect", @"expand"]) {
+        XCTAssertNil([[self pipControlsWithOnTap:mode controls:@{}] valueForKey:@"expandCollapseButton"], @"%@", mode);
+    }
+}
+
 // In redirect mode with an actionable onClick the whole CTA overlay is exposed to VoiceOver as
 // a button carrying the c2a. A non-actionable redirect, and the other modes, leave it silent.
 - (void)testPiPRedirectOverlayIsAccessibilityButton {
