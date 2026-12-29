@@ -114,6 +114,20 @@ extension FileDownloadSuites {
             #expect(!fileDownloader.isFileAlreadyPresent(urls[1], andUpdateExpiryTime: false))
         }
 
+        @Test("downloadFiles reports an unparseable URL as failed instead of silently dropping it")
+        func unparseableURLReportedAsFailed() async {
+            let valid = helper.generateFileURLStrings(1)[0]
+            let bad = "ht tp://x"               // space in the scheme -> URL(string:) returns nil
+            #expect(URL(string: bad) == nil)    // guard: the input really is unparseable
+
+            let status = await download([valid, bad])
+
+            // The unparseable URL must appear in the status as failed (otherwise a caller keyed on the
+            // status, e.g. CTVarCache.fileVarsInDownload, would leave its file var stuck).
+            #expect(status[bad]?.boolValue == false)
+            #expect(status.count == 2)
+        }
+
         @Test("loadImageFromDisk returns an image for an image file")
         func imageLoadedFromDisk() async {
             let urls = helper.generateFileURLStrings(3) // index 2 -> .png

@@ -20,8 +20,6 @@
 //    NSNumbers wrapping `long + NSTimeInterval` doubles) — nothing depends on a Swift value copy.
 //  - Synchronization mirrors the ObjC `@synchronized(self)` exactly, including the original asymmetry:
 //    `urlsExpiry` is read unsynchronized in removeInactiveExpiredAssets.
-//  - Malformed URL strings are dropped by this layer's `URL(string:)` guards (no file can exist for one);
-//    the manager likewise handles them (its delete reports such a URL as failed). Real callers pass valid URLs.
 //  - The SDWebImage legacy-asset cleanup stays behind `#if !CLEVERTAP_NO_INAPP_SUPPORT` (a Swift active
 //    compilation condition, matching the ObjC `#if`); SDWebImage is used only there.
 
@@ -69,7 +67,12 @@ private func synchronized<T>(_ lock: Any, _ body: () -> T) -> T {
         }
 
         let urls = self.fileURLs(fileURLs)
+        let unparseableURLs = fileURLs.filter { URL(string: $0) == nil }
         fileDownloadManager.downloadFiles(urls) { [self] status in
+            var status = status
+            for urlString in unparseableURLs {
+                status[urlString] = NSNumber(value: false)
+            }
             updateFilesExpiry(status)
             updateFilesExpiryInPreference()
 

@@ -183,14 +183,7 @@ final class CTFileDownloadManager: NSObject {
         let deleteGroup = DispatchGroup()
         let deleteQueue = DispatchQueue.global(qos: .default)
         for urlString in urls {
-            guard let url = URL(string: urlString) else {
-                // Malformed URL: can't form a file path for it. Report it as a failed delete so the
-                // caller still gets a verdict for every input (the ObjC original crashed on the nil NSURL).
-                synchronized(filesDeleteStatus) {
-                    filesDeleteStatus[urlString] = NSNumber(value: false)
-                }
-                continue
-            }
+            guard let url = URL(string: urlString) else { continue }
             // Delete the file only when it is present.
             if isFileAlreadyPresent(url) {
                 deleteGroup.enter()
