@@ -419,6 +419,10 @@
 }
 
 - (void)didFinishAnimatingIn {
+    if (self.pipPayload.config.closeOnPageSwitch && [self sourceScreenNoLongerFrontmost]) {
+        [self hide:NO];
+        return;
+    }
     if (self.delegate) {
         [self.delegate notificationDidShow:self.notification];
     }
@@ -544,8 +548,7 @@
 }
 
 - (void)pipContainerIsReadyToShow {
-    if (self.pipPayload.config.closeOnPageSwitch &&
-        (!self.sourceViewController || self.sourceViewController.viewIfLoaded.window == nil)) {
+    if (self.pipPayload.config.closeOnPageSwitch && [self sourceScreenNoLongerFrontmost]) {
         [self hide:NO];
         return;
     }
@@ -673,15 +676,20 @@
     return vc;
 }
 
+/// YES when the user is no longer on the screen the PiP was shown on: the source left the
+/// window, or a different controller (a push, tab switch, or a modally presented sheet / alert)
+/// is now frontmost within the source window.
+- (BOOL)sourceScreenNoLongerFrontmost {
+    UIViewController *source = self.sourceViewController;
+    if (!source || source.viewIfLoaded.window == nil) {
+        return YES;
+    }
+    UIViewController *top = [self topMostViewControllerFrom:self.sourceWindow.rootViewController];
+    return top != nil && top != source;
+}
+
 - (void)startPageSwitchMonitoring {
     [self stopPageSwitchMonitoring];
-    // If the user navigated away before the PiP finished appearing (e.g. during a long
-    // entry animation), the source screen is already gone. Close the PiP silently — no
-    // page-switch click event — instead of leaving it unmonitored on every later screen.
-    if (!self.sourceViewController || self.sourceViewController.viewIfLoaded.window == nil) {
-        [self hide:NO];
-        return;
-    }
     __weak typeof(self) weakSelf = self;
     self.pageSwitchTimer = [NSTimer scheduledTimerWithTimeInterval:0.3
                                                            repeats:YES
@@ -695,15 +703,7 @@
 ///  - a different screen is now on top of it — including a page presented modally (card /
 ///    sheet / full-screen) over the source.
 - (void)checkForPageSwitch {
-    UIViewController *source = self.sourceViewController;
-    if (!source || source.viewIfLoaded.window == nil) {
-        [self dismissForPageSwitch];
-        return;
-    }
-    // Resolve the current top-most controller WITHIN the window the source lived in, not
-    // whichever window is key now.
-    UIViewController *top = [self topMostViewControllerFrom:self.sourceWindow.rootViewController];
-    if (top && top != source) {
+    if ([self sourceScreenNoLongerFrontmost]) {
         [self dismissForPageSwitch];
     }
 }
