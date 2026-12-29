@@ -52,6 +52,16 @@ typedef NS_ENUM(NSUInteger, CTPiPOnClickActionType) {
     CTPiPOnClickActionTypeUnknown,
 };
 
+/// Behaviour when the user taps the PiP media surface (outside the control buttons).
+typedef NS_ENUM(NSUInteger, CTPiPOnTapAction) {
+    /// Controls are hidden on launch and revealed on tap (then auto-hide). Default.
+    CTPiPOnTapActionControls,
+    /// Controls are shown persistently; a tap on the media surface fires the onClick action.
+    CTPiPOnTapActionRedirect,
+    /// Controls are shown persistently; a tap on the media surface toggles expand/collapse.
+    CTPiPOnTapActionExpand,
+};
+
 // MARK: - CTPiPAnimationModel
 
 @interface CTPiPAnimationModel : NSObject
@@ -145,6 +155,11 @@ typedef NS_ENUM(NSUInteger, CTPiPOnClickActionType) {
 @property (nonatomic, strong, readonly) CTPiPControlsModel *controls;
 @property (nonatomic, strong, readonly) CTPiPOnClickModel *onClick;
 @property (nonatomic, strong, readonly) CTPiPAnimationModel *animation;
+/// Tap behaviour on the media surface. Defaults to CTPiPOnTapActionControls.
+@property (nonatomic, readonly) CTPiPOnTapAction onTap;
+/// When YES, the PiP dismisses automatically when the user navigates away from the
+/// screen it was shown on. Defaults to NO (PiP persists across screens).
+@property (nonatomic, readonly) BOOL closeOnPageSwitch;
 @end
 
 // MARK: - CTPiPPayloadModel

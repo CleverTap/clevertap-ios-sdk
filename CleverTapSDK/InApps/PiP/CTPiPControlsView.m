@@ -36,10 +36,13 @@ static NSString * const kPiPImageClose   = @"ct_pip_close.png";
     if (self) {
         _config = config;
         _isVideoType = isVideoType;
-        // Show deeplink button for any actionable onClick (URL, KV, or CustomCode).
-        // onClick model is always non-nil (returns Unknown type when missing from JSON).
+        // Deeplink button: shown for an actionable onClick (URL, KV, or CustomCode) in the
+        // controls / expand modes. Hidden in redirect mode, where the whole PiP surface is
+        // the link, so the small button would only repeat it.
+        // (onClick is always non-nil — Unknown type when missing from JSON.)
         _hasDeeplink = (config.onClick.type != CTPiPOnClickActionTypeUnknown &&
-                        config.onClick.type != CTPiPOnClickActionTypeClose);
+                        config.onClick.type != CTPiPOnClickActionTypeClose &&
+                        config.onTap != CTPiPOnTapActionRedirect);
         self.userInteractionEnabled = YES;
         [self setupButtons];
     }
@@ -282,6 +285,35 @@ static NSString * const kPiPImageClose   = @"ct_pip_close.png";
 
 - (void)setCloseButtonVisible:(BOOL)visible {
     self.closeButton.hidden = !visible;
+}
+
+- (void)setAuxiliaryControlsVisible:(BOOL)visible animated:(BOOL)animated {
+    // Every control except close. Mute/play-pause may already be permanently hidden
+    // by a video→image fallback (switchToImageLayout); don't resurrect those — only
+    // toggle interaction, and drive visibility through alpha so layout stays stable.
+    NSMutableArray<UIButton *> *aux = [NSMutableArray array];
+    if (self.expandCollapseButton) [aux addObject:self.expandCollapseButton];
+    if (self.muteButton)           [aux addObject:self.muteButton];
+    if (self.playPauseButton)      [aux addObject:self.playPauseButton];
+    if (self.deeplinkButton)       [aux addObject:self.deeplinkButton];
+
+    CGFloat targetAlpha = visible ? 1.0 : 0.0;
+    void (^apply)(void) = ^{
+        for (UIButton *btn in aux) {
+            // A button hidden by the fallback stays hidden; alpha is irrelevant then.
+            if (!btn.hidden) { btn.alpha = targetAlpha; }
+        }
+    };
+    void (^finish)(void) = ^{
+        for (UIButton *btn in aux) { btn.userInteractionEnabled = visible; }
+    };
+
+    if (animated) {
+        [UIView animateWithDuration:0.25 animations:apply completion:^(BOOL f) { finish(); }];
+    } else {
+        apply();
+        finish();
+    }
 }
 
 - (void)switchToImageLayout {

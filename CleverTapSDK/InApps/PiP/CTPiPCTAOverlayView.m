@@ -16,4 +16,20 @@
     [self.delegate pipCTAOverlayDidTap];
 }
 
+- (void)setAccessibleAsButton:(BOOL)accessible label:(nullable NSString *)label {
+    self.isAccessibilityElement = accessible;
+    if (accessible) {
+        self.accessibilityTraits |= UIAccessibilityTraitButton;
+        self.accessibilityLabel = (label.length > 0) ? label : @"Open";
+    } else {
+        self.accessibilityTraits &= ~UIAccessibilityTraitButton;
+        self.accessibilityLabel = nil;
+    }
+}
+
+- (BOOL)accessibilityActivate {
+    [self handleTap];
+    return YES;
+}
+
 @end

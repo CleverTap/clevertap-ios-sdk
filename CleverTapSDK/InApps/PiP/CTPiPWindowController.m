@@ -66,6 +66,16 @@
 @property (nonatomic, strong) CTPiPContainerView *containerView;
 @property (nonatomic, strong) NSTimer *ttlTimer;
 @property (nonatomic, assign) BOOL isVideoPlaying;
+
+@property (nonatomic, weak) UIViewController *sourceViewController;
+/// The window the PiP's source screen lived in at launch. Page-switch checks resolve the
+/// current top-most controller within THIS window, so another app window merely becoming
+/// key does not trigger a false page-switch dismiss while the source screen is still shown.
+@property (nonatomic, weak) UIWindow *sourceWindow;
+/// Set as soon as hide: begins.
+@property (nonatomic, assign) BOOL isHiding;
+/// Low-frequency timer that watches for a page switch while the PiP is visible.
+@property (nonatomic, strong, nullable) NSTimer *pageSwitchTimer;
 /// Guards against running initial layout more than once.
 @property (nonatomic, assign) BOOL hasPerformedInitialLayout;
 /// Stores the animated flag from show: so viewSafeAreaInsetsDidChange can use it.
@@ -133,7 +143,9 @@
                                           showClose:self.pipPayload.showClose
                                           mediaView:mediaView];
     container.delegate = self;
-    container.autoHideControls = YES;
+    // Apply the launch-time control visibility for the configured onTap mode before the
+    // window becomes visible, so controls never flash in the wrong state during animate-in.
+    [container applyInitialControlVisibility];
     [self.view addSubview:container];
     self.containerView = container;
 }
@@ -168,6 +180,13 @@
 
 - (void)initializePiPWindow:(BOOL)animated {
     self.pendingAnimated = animated;
+
+    // Capture the screen the PiP is shown on BEFORE creating the PiP window, while the
+    // app's key window is still unambiguous.
+    if (self.pipPayload.config.closeOnPageSwitch) {
+        self.sourceWindow = [self appKeyWindow];
+        self.sourceViewController = [self topMostViewControllerFrom:self.sourceWindow.rootViewController];
+    }
 
     if (@available(iOS 13, *)) {
         NSSet *scenes = [CTUIUtils getSharedApplication].connectedScenes;
@@ -400,16 +419,27 @@
 }
 
 - (void)didFinishAnimatingIn {
+    if (self.pipPayload.config.closeOnPageSwitch && [self sourceScreenNoLongerFrontmost]) {
+        [self hide:NO];
+        return;
+    }
     if (self.delegate) {
         [self.delegate notificationDidShow:self.notification];
     }
+    // The host may dismiss the PiP synchronously from its inAppNotificationDidShow:
+    // callback. If so, hide: has already run its teardown — bail out instead of
+    // re-adding lifecycle observers and starting the page-switch timer on a
+    // dismissing PiP (which would resurrect them and leak the controller via the timer).
+    if (self.isHiding) { return; }
     [self announceInAppShown];
     [self observeAppLifecycle];
 
-    // Image/GIF: show controls immediately then auto-hide after 3 sec.
-    // Video: controls stay hidden until user taps.
-    if (self.pipPayload.media.contentType != CTPiPContentTypeVideo) {
-        [self.containerView showControlsAndScheduleAutoHide];
+    // Control visibility is applied at build time (applyInitialControlVisibility) so no
+    // launch-time control toggling is needed here regardless of media type.
+
+    // Start watching for a page switch
+    if (self.pipPayload.config.closeOnPageSwitch) {
+        [self startPageSwitchMonitoring];
     }
 }
 
@@ -422,7 +452,9 @@
 }
 
 - (void)hide:(BOOL)animated {
+    self.isHiding = YES;
     [self removeAppLifecycleObservers];
+    [self stopPageSwitchMonitoring];
     [self.containerView.mediaView releaseMedia];
 
     __weak typeof(self) weakSelf = self;
@@ -516,6 +548,10 @@
 }
 
 - (void)pipContainerIsReadyToShow {
+    if (self.pipPayload.config.closeOnPageSwitch && [self sourceScreenNoLongerFrontmost]) {
+        [self hide:NO];
+        return;
+    }
     [self animateIn:self.pendingAnimated];
 }
 
@@ -606,10 +642,90 @@
     }
 }
 
+// MARK: - Page-switch monitoring (closeOnPageSwitch)
+
+/// The app's foreground key window, resolved via the active UIWindowScene (not the
+/// deprecated UIApplication.windows), and never the PiP's own window.
+- (nullable UIWindow *)appKeyWindow {
+    UIWindow *fallback = nil;
+    for (UIScene *scene in [CTUIUtils getSharedApplication].connectedScenes) {
+        if (![scene isKindOfClass:[UIWindowScene class]]) { continue; }
+        if (scene.activationState != UISceneActivationStateForegroundActive) { continue; }
+        for (UIWindow *w in ((UIWindowScene *)scene).windows) {
+            if (w == self.window) { continue; }
+            if (w.isKeyWindow) { return w; }
+            if (!fallback && !w.isHidden && w.alpha > 0) { fallback = w; }
+        }
+    }
+    return fallback;
+}
+
+- (nullable UIViewController *)topMostViewControllerFrom:(nullable UIViewController *)vc {
+    if (!vc) { return nil; }
+    if (vc.presentedViewController) {
+        return [self topMostViewControllerFrom:vc.presentedViewController];
+    }
+    if ([vc isKindOfClass:[UINavigationController class]]) {
+        UIViewController *top = [(UINavigationController *)vc topViewController];
+        if (top) { return [self topMostViewControllerFrom:top]; }
+    }
+    if ([vc isKindOfClass:[UITabBarController class]]) {
+        UIViewController *selected = [(UITabBarController *)vc selectedViewController];
+        if (selected) { return [self topMostViewControllerFrom:selected]; }
+    }
+    return vc;
+}
+
+/// YES when the user is no longer on the screen the PiP was shown on: the source left the
+/// window, or a different controller (a push, tab switch, or a modally presented sheet / alert)
+/// is now frontmost within the source window.
+- (BOOL)sourceScreenNoLongerFrontmost {
+    UIViewController *source = self.sourceViewController;
+    if (!source || source.viewIfLoaded.window == nil) {
+        return YES;
+    }
+    UIViewController *top = [self topMostViewControllerFrom:self.sourceWindow.rootViewController];
+    return top != nil && top != source;
+}
+
+- (void)startPageSwitchMonitoring {
+    [self stopPageSwitchMonitoring];
+    __weak typeof(self) weakSelf = self;
+    self.pageSwitchTimer = [NSTimer scheduledTimerWithTimeInterval:0.3
+                                                           repeats:YES
+                                                             block:^(NSTimer *timer) {
+        [weakSelf checkForPageSwitch];
+    }];
+}
+
+/// Dismiss the PiP when the user navigates away from the screen it was shown on:
+///  - the source screen left the window hierarchy (push / tab switch / full-screen present), or
+///  - a different screen is now on top of it — including a page presented modally (card /
+///    sheet / full-screen) over the source.
+- (void)checkForPageSwitch {
+    if ([self sourceScreenNoLongerFrontmost]) {
+        [self dismissForPageSwitch];
+    }
+}
+
+- (void)dismissForPageSwitch {
+    [self stopPageSwitchMonitoring];
+    // Distinct dismiss reason so reporting can tell this apart from a user-initiated close.
+    [self triggerCloseActionWithCallToAction:CLTAP_CTA_DISMISS_PIP_PAGE_SWITCH
+                                   elementId:CLTAP_INAPP_ELEMENT_PAGE_SWITCH];
+    [self hide:YES];
+}
+
+- (void)stopPageSwitchMonitoring {
+    [self.pageSwitchTimer invalidate];
+    self.pageSwitchTimer = nil;
+}
+
 // MARK: - Dealloc
 
 - (void)dealloc {
     [self removeAppLifecycleObservers];
+    [self stopPageSwitchMonitoring];
 }
 
 @end

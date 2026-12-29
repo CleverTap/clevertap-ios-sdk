@@ -134,6 +134,11 @@
 - (void)layoutForAppOrientation;
 @end
 
+// Private page-switch helper, exercised by the parsing/navigation tests below.
+@interface CTPiPWindowController (PageSwitchTests)
+- (UIViewController *)topMostViewControllerFrom:(UIViewController *)vc;
+@end
+
 // A PiP on the main screen in an app drawn in a fixed orientation.
 @interface CTPiPWindowControllerFixedAppOrientation : CTPiPWindowController
 @property (nonatomic, assign) UIInterfaceOrientation testAppOrientation;
@@ -1314,6 +1319,130 @@
         CGRect expected = isAIB.boolValue ? CGRectMake(0, 0, 402, 874) : CGRectMake(0, 62, 402, 778);
         XCTAssertTrue(CGRectEqualToRect(webView.frame, expected), @"case %@ web view %@", testCase, NSStringFromCGRect(webView.frame));
     }
+}
+
+#pragma mark PiP onTap / closeOnPageSwitch tests
+
+- (CTPiPContainerView *)pipContainerWithOnTap:(NSString *)onTap onClick:(NSDictionary *)onClick {
+    NSMutableDictionary *pip = [@{ @"width": @40, @"onTap": onTap } mutableCopy];
+    if (onClick) { pip[@"onClick"] = onClick; }
+    CTPiPConfigModel *config = [CTPiPConfigModel modelFromJSON:pip];
+    CTPiPMediaModel *media = [CTPiPMediaModel modelFromJSON:@{ @"url": @"https://example.com/a.png" }];
+    CTPiPMediaView *mediaView = [[CTPiPMediaView alloc] initWithMedia:media];
+    return [[CTPiPContainerView alloc] initWithConfig:config showClose:YES mediaView:mediaView];
+}
+
+- (CTPiPControlsView *)pipControlsWithOnTap:(NSString *)onTap onClick:(NSDictionary *)onClick {
+    CTPiPConfigModel *config = [CTPiPConfigModel modelFromJSON:@{ @"onTap": onTap, @"onClick": onClick }];
+    return [[CTPiPControlsView alloc] initWithConfig:config isVideoType:NO];
+}
+
+// onTap parses the three known values; anything else — missing, unknown, wrong type or an
+// explicit JSON null — falls back to the controls default without raising.
+- (void)testPiPOnTapParsing {
+    XCTAssertEqual([CTPiPConfigModel modelFromJSON:@{ @"onTap": @"controls" }].onTap, CTPiPOnTapActionControls);
+    XCTAssertEqual([CTPiPConfigModel modelFromJSON:@{ @"onTap": @"redirect" }].onTap, CTPiPOnTapActionRedirect);
+    XCTAssertEqual([CTPiPConfigModel modelFromJSON:@{ @"onTap": @"expand" }].onTap, CTPiPOnTapActionExpand);
+    XCTAssertEqual([CTPiPConfigModel modelFromJSON:@{}].onTap, CTPiPOnTapActionControls);
+    XCTAssertEqual([CTPiPConfigModel modelFromJSON:@{ @"onTap": @"bogus" }].onTap, CTPiPOnTapActionControls);
+    XCTAssertEqual([CTPiPConfigModel modelFromJSON:@{ @"onTap": @42 }].onTap, CTPiPOnTapActionControls);
+    XCTAssertEqual([CTPiPConfigModel modelFromJSON:@{ @"onTap": [NSNull null] }].onTap, CTPiPOnTapActionControls);
+}
+
+// closeOnPageSwitch accepts only a real boolean; missing, null or a non-number defaults to NO
+// without raising (NSNull / NSString do not respond to boolValue safely here).
+- (void)testPiPCloseOnPageSwitchParsing {
+    XCTAssertTrue([CTPiPConfigModel modelFromJSON:@{ @"closeOnPageSwitch": @YES }].closeOnPageSwitch);
+    XCTAssertFalse([CTPiPConfigModel modelFromJSON:@{ @"closeOnPageSwitch": @NO }].closeOnPageSwitch);
+    XCTAssertFalse([CTPiPConfigModel modelFromJSON:@{}].closeOnPageSwitch);
+    XCTAssertFalse([CTPiPConfigModel modelFromJSON:@{ @"closeOnPageSwitch": [NSNull null] }].closeOnPageSwitch);
+    XCTAssertFalse([CTPiPConfigModel modelFromJSON:@{ @"closeOnPageSwitch": @"true" }].closeOnPageSwitch);
+}
+
+// controls mode hides the auxiliary controls at launch (tap reveals them); redirect and expand
+// keep them visible for the life of the PiP.
+- (void)testPiPInitialControlVisibilityPerMode {
+    CTPiPContainerView *controls = [self pipContainerWithOnTap:@"controls" onClick:nil];
+    [controls applyInitialControlVisibility];
+    XCTAssertFalse([[controls valueForKey:@"controlsVisible"] boolValue]);
+
+    CTPiPContainerView *redirect = [self pipContainerWithOnTap:@"redirect"
+                                                        onClick:@{ @"type": @"url", @"ios": @"https://x.com" }];
+    [redirect applyInitialControlVisibility];
+    XCTAssertTrue([[redirect valueForKey:@"controlsVisible"] boolValue]);
+
+    CTPiPContainerView *expand = [self pipContainerWithOnTap:@"expand" onClick:nil];
+    [expand applyInitialControlVisibility];
+    XCTAssertTrue([[expand valueForKey:@"controlsVisible"] boolValue]);
+}
+
+// The small link button shows for an actionable onClick in controls / expand mode, but is
+// hidden in redirect mode (the whole surface is the link) and absent with no actionable onClick.
+- (void)testPiPLinkButtonVisibilityPerMode {
+    NSDictionary *urlClick = @{ @"type": @"url", @"ios": @"https://x.com" };
+    XCTAssertNotNil([[self pipControlsWithOnTap:@"controls" onClick:urlClick] valueForKey:@"deeplinkButton"]);
+    XCTAssertNotNil([[self pipControlsWithOnTap:@"expand" onClick:urlClick] valueForKey:@"deeplinkButton"]);
+    XCTAssertNil([[self pipControlsWithOnTap:@"redirect" onClick:urlClick] valueForKey:@"deeplinkButton"]);
+    XCTAssertNil([[self pipControlsWithOnTap:@"controls" onClick:@{ @"type": @"close" }] valueForKey:@"deeplinkButton"]);
+}
+
+// In redirect mode with an actionable onClick the whole CTA overlay is exposed to VoiceOver as
+// a button carrying the c2a. A non-actionable redirect, and the other modes, leave it silent.
+- (void)testPiPRedirectOverlayIsAccessibilityButton {
+    CTPiPContainerView *redirect = [self pipContainerWithOnTap:@"redirect"
+                                                        onClick:@{ @"type": @"url", @"ios": @"https://x.com", @"c2a": @"Shop now" }];
+    CTPiPCTAOverlayView *overlay = [redirect valueForKey:@"ctaOverlay"];
+    XCTAssertTrue(overlay.isAccessibilityElement);
+    XCTAssertTrue((overlay.accessibilityTraits & UIAccessibilityTraitButton) != 0);
+    XCTAssertEqualObjects(overlay.accessibilityLabel, @"Shop now");
+
+    CTPiPContainerView *noAction = [self pipContainerWithOnTap:@"redirect" onClick:@{ @"type": @"close" }];
+    XCTAssertFalse(((CTPiPCTAOverlayView *)[noAction valueForKey:@"ctaOverlay"]).isAccessibilityElement);
+
+    CTPiPContainerView *controls = [self pipContainerWithOnTap:@"controls"
+                                                        onClick:@{ @"type": @"url", @"ios": @"https://x.com" }];
+    XCTAssertFalse(((CTPiPCTAOverlayView *)[controls valueForKey:@"ctaOverlay"]).isAccessibilityElement);
+}
+
+// A missing c2a falls back to a generic label so VoiceOver still announces the button.
+- (void)testPiPRedirectOverlayLabelFallsBackWhenNoC2A {
+    CTPiPContainerView *redirect = [self pipContainerWithOnTap:@"redirect"
+                                                        onClick:@{ @"type": @"url", @"ios": @"https://x.com" }];
+    CTPiPCTAOverlayView *overlay = [redirect valueForKey:@"ctaOverlay"];
+    XCTAssertTrue(overlay.isAccessibilityElement);
+    XCTAssertEqualObjects(overlay.accessibilityLabel, @"Open");
+}
+
+// The page-switch monitor compares the source screen against the current top-most controller,
+// so the walk must follow navigation pushes, tab selection and modal presentation.
+- (void)testPiPTopMostViewControllerWalk {
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:@{ @"ti": @1 }];
+    CTPiPWindowController *controller = [[CTPiPWindowController alloc] initWithNotification:notification];
+
+    XCTAssertNil([controller topMostViewControllerFrom:nil]);
+
+    UIViewController *plain = [UIViewController new];
+    XCTAssertEqualObjects([controller topMostViewControllerFrom:plain], plain);
+
+    UIViewController *root = [UIViewController new];
+    UIViewController *pushed = [UIViewController new];
+    UINavigationController *nav = [UINavigationController new];
+    nav.viewControllers = @[root, pushed];
+    XCTAssertEqualObjects([controller topMostViewControllerFrom:nav], pushed);
+
+    UIViewController *tabA = [UIViewController new];
+    UIViewController *tabB = [UIViewController new];
+    UITabBarController *tab = [UITabBarController new];
+    tab.viewControllers = @[tabA, tabB];
+    tab.selectedIndex = 1;
+    XCTAssertEqualObjects([controller topMostViewControllerFrom:tab], tabB);
+
+    // A modally presented controller is the top-most, even over a tab base.
+    id baseMock = OCMPartialMock(tabA);
+    OCMStub([baseMock presentedViewController]).andReturn(plain);
+    tab.selectedIndex = 0;
+    XCTAssertEqualObjects([controller topMostViewControllerFrom:tab], plain);
+    [baseMock stopMocking];
 }
 
 @end
