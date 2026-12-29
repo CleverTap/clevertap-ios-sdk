@@ -28,7 +28,7 @@ import UIKit
 import ObjectiveC
 
 #if !CLEVERTAP_NO_INAPP_SUPPORT
-import SDWebImage
+@_implementationOnly import SDWebImage
 #endif
 
 @discardableResult
