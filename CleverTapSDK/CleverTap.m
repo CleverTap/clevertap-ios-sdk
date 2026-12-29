@@ -752,7 +752,6 @@ static BOOL sharedInstanceErrorLogged;
 - (void)addObservers {
     NSNotificationCenter *notificationCenter = [NSNotificationCenter defaultCenter];
     [notificationCenter addObserver:self selector:@selector(applicationWillTerminate:) name:UIApplicationWillTerminateNotification object:nil];
-    [notificationCenter addObserver:self selector:@selector(applicationWillResignActive:) name:UIApplicationWillResignActiveNotification object:nil];
     [notificationCenter addObserver:self selector:@selector(applicationDidBecomeActive:) name:UIApplicationDidBecomeActiveNotification object:nil];
     [notificationCenter addObserver:self selector:@selector(applicationDidEnterBackground:) name:UIApplicationDidEnterBackgroundNotification object:nil];
     [notificationCenter addObserver:self selector:@selector(applicationWillEnterForeground:) name:UIApplicationWillEnterForegroundNotification object:nil];
@@ -1153,11 +1152,6 @@ static BOOL sharedInstanceErrorLogged;
 #endif
 }
 
-- (void)applicationWillResignActive:(NSNotification *)notification {
-    if ([self isMuted]) return;
-    [self flushQueue];
-}
-
 - (void)applicationDidEnterBackground:(NSNotification *)notification {
     CleverTapLogInternal(self.config.logLevel, @"%@: applicationDidEnterBackground", self);
     [self _appEnteredBackground];
@@ -1269,19 +1263,24 @@ static BOOL sharedInstanceErrorLogged;
     // Start background task to make sure it runs when the app is in background.
     backgroundTask = [application beginBackgroundTaskWithExpirationHandler:finishTaskHandler];
     
-    @try {
-        [self.dispatchQueueManager runSerialAsync:^{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        @try {
             if (![self isMuted]) {
-                [self persistOrClearQueues];
+                [self flushQueue];
             }
-            [self.sessionManager updateSessionTime:(long) [[NSDate date] timeIntervalSince1970]];
+            [self.dispatchQueueManager runSerialAsync:^{
+                if (![self isMuted]) {
+                    [self persistOrClearQueues];
+                }
+                [self.sessionManager updateSessionTime:(long) [[NSDate date] timeIntervalSince1970]];
+                finishTaskHandler();
+            }];
+        }
+        @catch (NSException *exception) {
+            CleverTapLogDebug(self.config.logLevel, @"%@: Exception caught: %@", self, [exception reason]);
             finishTaskHandler();
-        }];
-    }
-    @catch (NSException *exception) {
-        CleverTapLogDebug(self.config.logLevel, @"%@: Exception caught: %@", self, [exception reason]);
-        finishTaskHandler();
-    }
+        }
+    });
 }
 
 - (void)recordAppLaunched:(NSString *)caller {
@@ -2305,13 +2304,31 @@ static BOOL sharedInstanceErrorLogged;
     });
 }
 
+- (void)cancelDelayedQueueFlush {
+    // On main, after any scheduleQueueFlush blocks already queued there.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(flushQueue) object:nil];
+    });
+}
+
 - (void)flushQueue {
     [self.domainFactory runSerialAsyncEnsureHandshake:nil];
     [self.dispatchQueueManager runSerialAsync:^{
+        // Cancel the pending delayed flush before the send, so a failed send keeps its retry.
+        // Skip it with no domain, so the delayed flush can retry the handshake.
+        BOOL cancelledDelayedFlush = (self.domainFactory.redirectDomain != nil);
+        if (cancelledDelayedFlush) {
+            [self cancelDelayedQueueFlush];
+        }
         if ([self isMuted]) {
             [self clearQueues];
         } else {
             [self sendQueues];
+        }
+        // The send cleared the domain with events left, so put the delayed flush back.
+        if (cancelledDelayedFlush && !self.domainFactory.redirectDomain &&
+            (self.eventsQueue.count > 0 || self.profileQueue.count > 0 || self.notificationsQueue.count > 0)) {
+            [self scheduleQueueFlush];
         }
     }];
 }

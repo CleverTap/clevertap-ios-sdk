@@ -38,6 +38,10 @@
 - (id)getProperty:(NSString *)propertyName;
 - (void)flushQueue;
 - (void)clearQueue;
+- (void)scheduleQueueFlush;
+- (void)sendQueues;
+- (void)applicationDidEnterBackground:(NSNotification *)notification;
+- (void)persistOrClearQueues;
 
 // Timestamp bookkeeping helpers
 - (void)setLastRequestTimestamp:(double)ts;
