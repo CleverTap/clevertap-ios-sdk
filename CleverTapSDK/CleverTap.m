@@ -1163,12 +1163,19 @@ static BOOL sharedInstanceErrorLogged;
 
 - (void)applicationWillTerminate:(NSNotification *)notification {
     UIApplication *application = [CTUIUtils getSharedApplication];
-    UIBackgroundTaskIdentifier __block backgroundTask;
+    UIBackgroundTaskIdentifier __block backgroundTask = UIBackgroundTaskInvalid;
+    NSObject *backgroundTaskLock = [[NSObject alloc] init];
     
     void (^finishTaskHandler)(void) = ^(){
         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-            [application endBackgroundTask:backgroundTask];
-            backgroundTask = UIBackgroundTaskInvalid;
+            UIBackgroundTaskIdentifier taskToEnd;
+            @synchronized (backgroundTaskLock) {
+                taskToEnd = backgroundTask;
+                backgroundTask = UIBackgroundTaskInvalid;
+            }
+            if (taskToEnd != UIBackgroundTaskInvalid) {
+                [application endBackgroundTask:taskToEnd];
+            }
         });
     };
     // Start background task to make sure it runs when the app is in background.
@@ -1252,12 +1259,19 @@ static BOOL sharedInstanceErrorLogged;
 #endif
     
     UIApplication *application = [CTUIUtils getSharedApplication];
-    UIBackgroundTaskIdentifier __block backgroundTask;
+    UIBackgroundTaskIdentifier __block backgroundTask = UIBackgroundTaskInvalid;
+    NSObject *backgroundTaskLock = [[NSObject alloc] init];
     
     void (^finishTaskHandler)(void) = ^(){
         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-            [application endBackgroundTask:backgroundTask];
-            backgroundTask = UIBackgroundTaskInvalid;
+            UIBackgroundTaskIdentifier taskToEnd;
+            @synchronized (backgroundTaskLock) {
+                taskToEnd = backgroundTask;
+                backgroundTask = UIBackgroundTaskInvalid;
+            }
+            if (taskToEnd != UIBackgroundTaskInvalid) {
+                [application endBackgroundTask:taskToEnd];
+            }
         });
     };
     // Start background task to make sure it runs when the app is in background.
