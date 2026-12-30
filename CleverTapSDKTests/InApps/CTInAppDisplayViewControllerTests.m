@@ -1424,6 +1424,16 @@
     XCTAssertFalse(((CTPiPCTAOverlayView *)[controls valueForKey:@"ctaOverlay"]).isAccessibilityElement);
 }
 
+// In expand mode the expand/collapse button is hidden, so the CTA overlay itself must be the
+// VoiceOver-operable expand/collapse control, labelled for the collapsed starting state.
+- (void)testPiPExpandOverlayIsAccessibilityButton {
+    CTPiPContainerView *expand = [self pipContainerWithOnTap:@"expand" onClick:nil];
+    CTPiPCTAOverlayView *overlay = [expand valueForKey:@"ctaOverlay"];
+    XCTAssertTrue(overlay.isAccessibilityElement);
+    XCTAssertTrue((overlay.accessibilityTraits & UIAccessibilityTraitButton) != 0);
+    XCTAssertEqualObjects(overlay.accessibilityLabel, @"Expand");
+}
+
 // A missing c2a falls back to a generic label so VoiceOver still announces the button.
 - (void)testPiPRedirectOverlayLabelFallsBackWhenNoC2A {
     CTPiPContainerView *redirect = [self pipContainerWithOnTap:@"redirect"

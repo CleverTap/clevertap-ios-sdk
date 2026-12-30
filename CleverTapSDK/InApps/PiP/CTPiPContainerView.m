@@ -139,6 +139,8 @@ static const CGFloat kPiPMaxHeightPercent = 40.0;
         if (actionable) {
             [cta setAccessibleAsButton:YES label:onClick.c2a];
         }
+    } else if (self.config.onTap == CTPiPOnTapActionExpand) {
+        [cta setAccessibleAsButton:YES label:@"Expand"];
     }
     [self addSubview:cta];
     [NSLayoutConstraint activateConstraints:@[
@@ -761,6 +763,7 @@ static UIEdgeInsets CTPiPInsetsWithSidesSwapped(UIEdgeInsets insets) {
         [self collapseToFrame:self.collapsedFrame];
     }
     [self.delegate pipContainerDidToggleExpand:newExpanded];
+    [self.ctaOverlay setAccessibleAsButton:YES label:(newExpanded ? @"Collapse" : @"Expand")];
 }
 
 @end
