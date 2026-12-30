@@ -1407,7 +1407,7 @@
 }
 
 // In redirect mode with an actionable onClick the whole CTA overlay is exposed to VoiceOver as
-// a button carrying the c2a. A non-actionable redirect, and the other modes, leave it silent.
+// a button carrying the c2a. A non-actionable redirect, and controls mode, leave it silent.
 - (void)testPiPRedirectOverlayIsAccessibilityButton {
     CTPiPContainerView *redirect = [self pipContainerWithOnTap:@"redirect"
                                                         onClick:@{ @"type": @"url", @"ios": @"https://x.com", @"c2a": @"Shop now" }];
@@ -1431,6 +1431,13 @@
     CTPiPCTAOverlayView *overlay = [expand valueForKey:@"ctaOverlay"];
     XCTAssertTrue(overlay.isAccessibilityElement);
     XCTAssertTrue((overlay.accessibilityTraits & UIAccessibilityTraitButton) != 0);
+    XCTAssertEqualObjects(overlay.accessibilityLabel, @"Expand");
+
+    // Activating the overlay as VoiceOver would flips the state and re-labels the button
+    // to the next action, so the label always names what a double-tap will do.
+    [overlay accessibilityActivate];
+    XCTAssertEqualObjects(overlay.accessibilityLabel, @"Collapse");
+    [overlay accessibilityActivate];
     XCTAssertEqualObjects(overlay.accessibilityLabel, @"Expand");
 }
 
