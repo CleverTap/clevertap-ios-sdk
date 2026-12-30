@@ -88,7 +88,50 @@
 - (void)updateARP:(NSDictionary *)arp;
 // User switch - private method in CleverTap.m, no header declaration
 - (void)_asyncSwitchUser:(NSDictionary *)properties withCachedGuid:(NSString *)cachedGUID andCleverTapID:(NSString *)cleverTapID forAction:(NSString *)action;
+- (void)applicationWillTerminate:(NSNotification *)notification;
 @property (nonatomic, strong) CTValidationConfig *validationConfig;
+@end
+
+@interface CTBackgroundTaskApplicationSpy : NSObject
+@property (nonatomic, strong) id application;
+@property (nonatomic, copy) void (^expirationHandler)(void);
+@property (nonatomic, strong) NSMutableArray<NSNumber *> *endedTasks;
+- (instancetype)initWithApplication:(id)application;
+- (NSArray<NSNumber *> *)endedTasksSnapshot;
+@end
+
+@implementation CTBackgroundTaskApplicationSpy
+
+- (instancetype)initWithApplication:(id)application {
+    self = [super init];
+    if (self) {
+        _application = application;
+        _endedTasks = [NSMutableArray array];
+    }
+    return self;
+}
+
+- (UIBackgroundTaskIdentifier)beginBackgroundTaskWithExpirationHandler:(void (^)(void))handler {
+    self.expirationHandler = handler;
+    return 42;
+}
+
+- (void)endBackgroundTask:(UIBackgroundTaskIdentifier)identifier {
+    @synchronized (self.endedTasks) {
+        [self.endedTasks addObject:@(identifier)];
+    }
+}
+
+- (NSArray<NSNumber *> *)endedTasksSnapshot {
+    @synchronized (self.endedTasks) {
+        return [self.endedTasks copy];
+    }
+}
+
+- (id)forwardingTargetForSelector:(SEL)aSelector {
+    return self.application;
+}
+
 @end
 
 @interface CTDeviceIdWillChangeBlockDelegate : NSObject <CTSwitchUserDelegate>
@@ -1464,6 +1507,84 @@
     OCMVerifyAll(mockInstance);
     [mockInstance stopMocking];
     [self.cleverTapInstance setValue:@(wasForeground) forKey:@"isAppForeground"];
+}
+
+#pragma mark - background task
+
+- (void)waitForBackgroundTaskEnds {
+    XCTestExpectation *settled = [self expectationWithDescription:@"background task ends settled"];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        [settled fulfill];
+    });
+    [self waitForExpectations:@[settled] timeout:5.0];
+}
+
+- (void)test_applicationDidEnterBackground_endsBackgroundTaskOnce {
+    [self waitForMainThenSerialQueue];
+    BOOL wasForeground = self.cleverTapInstance.isAppForeground;
+    CTBackgroundTaskApplicationSpy *application = [[CTBackgroundTaskApplicationSpy alloc] initWithApplication:[CTUIUtils getSharedApplication]];
+    id mockUIUtils = OCMClassMock([CTUIUtils class]);
+    OCMStub([mockUIUtils getSharedApplication]).andReturn(application);
+    id mockInstance = OCMPartialMock(self.cleverTapInstance);
+    OCMStub([mockInstance isMuted]).andReturn(NO);
+    OCMStub([mockInstance flushQueue]);
+    OCMStub([mockInstance persistOrClearQueues]);
+
+    [mockInstance applicationDidEnterBackground:nil];
+    [self waitForMainThenSerialQueue];
+    [self waitForBackgroundTaskEnds];
+
+    XCTAssertEqualObjects([application endedTasksSnapshot], (@[@42]));
+    [mockInstance stopMocking];
+    [mockUIUtils stopMocking];
+    [self.cleverTapInstance setValue:@(wasForeground) forKey:@"isAppForeground"];
+}
+
+- (void)test_applicationDidEnterBackground_whenBackgroundTaskExpires_endsBackgroundTaskOnce {
+    [self waitForMainThenSerialQueue];
+    BOOL wasForeground = self.cleverTapInstance.isAppForeground;
+    CTBackgroundTaskApplicationSpy *application = [[CTBackgroundTaskApplicationSpy alloc] initWithApplication:[CTUIUtils getSharedApplication]];
+    id mockUIUtils = OCMClassMock([CTUIUtils class]);
+    OCMStub([mockUIUtils getSharedApplication]).andReturn(application);
+    id mockInstance = OCMPartialMock(self.cleverTapInstance);
+    OCMStub([mockInstance isMuted]).andReturn(NO);
+    OCMStub([mockInstance flushQueue]);
+    OCMStub([mockInstance persistOrClearQueues]);
+
+    [mockInstance applicationDidEnterBackground:nil];
+    XCTAssertNotNil(application.expirationHandler);
+    if (application.expirationHandler) {
+        application.expirationHandler();
+    }
+    [self waitForMainThenSerialQueue];
+    [self waitForBackgroundTaskEnds];
+
+    XCTAssertEqualObjects([application endedTasksSnapshot], (@[@42]));
+    [mockInstance stopMocking];
+    [mockUIUtils stopMocking];
+    [self.cleverTapInstance setValue:@(wasForeground) forKey:@"isAppForeground"];
+}
+
+- (void)test_applicationWillTerminate_whenBackgroundTaskExpires_endsBackgroundTaskOnce {
+    [self waitForMainThenSerialQueue];
+    CTBackgroundTaskApplicationSpy *application = [[CTBackgroundTaskApplicationSpy alloc] initWithApplication:[CTUIUtils getSharedApplication]];
+    id mockUIUtils = OCMClassMock([CTUIUtils class]);
+    OCMStub([mockUIUtils getSharedApplication]).andReturn(application);
+    id mockInstance = OCMPartialMock(self.cleverTapInstance);
+    OCMStub([mockInstance isMuted]).andReturn(NO);
+    OCMStub([mockInstance persistOrClearQueues]);
+
+    [mockInstance applicationWillTerminate:nil];
+    XCTAssertNotNil(application.expirationHandler);
+    if (application.expirationHandler) {
+        application.expirationHandler();
+    }
+    [self waitForMainThenSerialQueue];
+    [self waitForBackgroundTaskEnds];
+
+    XCTAssertEqualObjects([application endedTasksSnapshot], (@[@42]));
+    [mockInstance stopMocking];
+    [mockUIUtils stopMocking];
 }
 
 #pragma mark - applicationWillResignActive
