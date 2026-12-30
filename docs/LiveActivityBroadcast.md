@@ -43,6 +43,7 @@ How broadcast differs from a 1:1 activity:
 9. [onUserLogin behaviour](#onuserlogin-behaviour)
 10. [Troubleshooting](#troubleshooting)
 11. [Note: more than one attributes type](#note-more-than-one-attributes-type)
+12. [Note: resent and late updates](#note-resent-and-late-updates)
 
 ---
 
@@ -377,3 +378,16 @@ and sends a push-to-start token for each one.
 
 The `SwiftStarter` sample registers both its Food Order (1:1) and Football Match (broadcast) types.
 See [`AppDelegate.swift`](https://github.com/CleverTap/clevertap-ios-sdk/blob/master/SwiftStarter/SwiftStarter/AppDelegate.swift).
+
+---
+
+## Note: resent and late updates
+
+The iOS SDK does not check `milestoneSeq`. If you send an update with a `milestoneSeq` that was
+already used, or a lower one, it still reaches the device and replaces what the card shows. For
+example, a late score update can overwrite the current score.
+
+The SDK cannot block these updates. iOS changes the card without your app, so the SDK sees an
+update only after it is on screen, and only while the app is running.
+
+Send updates in order, and do not resend an update that was already accepted.
