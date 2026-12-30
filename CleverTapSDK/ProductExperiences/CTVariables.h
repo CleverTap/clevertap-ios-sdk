@@ -10,7 +10,7 @@
 #import "CTVarCache.h"
 #import "CleverTapInstanceConfig.h"
 #import "CTDeviceInfo.h"
-#import "CTFileDownloader.h"
+@class CTFileDownloader;
 
 NS_ASSUME_NONNULL_BEGIN
 

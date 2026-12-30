@@ -6,7 +6,7 @@
 //
 
 #import <XCTest/XCTest.h>
-#import "CTUIUtils.h"
+#import "CTUIUtils+Tests.h"
 
 @interface CTUIUtilsTest : XCTestCase
 @end
@@ -113,6 +113,115 @@
     XCTAssertEqualWithAccuracy(r, 0x80 / 255.0, 0.005);
     XCTAssertEqualWithAccuracy(g, 0x80 / 255.0, 0.005);
     XCTAssertEqualWithAccuracy(b, 0x80 / 255.0, 0.005);
+}
+
+#pragma mark - ct_scaledFont:forTextStyle:
+
+- (NSArray<UIContentSizeCategory> *)allContentSizeCategories {
+    return @[UIContentSizeCategoryExtraSmall, UIContentSizeCategorySmall, UIContentSizeCategoryMedium,
+             UIContentSizeCategoryLarge, UIContentSizeCategoryExtraLarge, UIContentSizeCategoryExtraExtraLarge,
+             UIContentSizeCategoryExtraExtraExtraLarge, UIContentSizeCategoryAccessibilityMedium,
+             UIContentSizeCategoryAccessibilityLarge, UIContentSizeCategoryAccessibilityExtraLarge,
+             UIContentSizeCategoryAccessibilityExtraExtraLarge, UIContentSizeCategoryAccessibilityExtraExtraExtraLarge];
+}
+
+- (UITraitCollection *)traitsForCategory:(UIContentSizeCategory)category {
+    return [UITraitCollection traitCollectionWithPreferredContentSizeCategory:category];
+}
+
+- (void)test_scaledFont_defaultSize_keepsBaseSize {
+    UIFont *base = [UIFont systemFontOfSize:22];
+    UIFont *scaled = [CTUIUtils ct_scaledFont:base forTextStyle:UIFontTextStyleBody
+                compatibleWithTraitCollection:[self traitsForCategory:UIContentSizeCategoryLarge]];
+    XCTAssertEqualWithAccuracy(scaled.pointSize, 22, 0.01);
+}
+
+- (void)test_scaledFont_largestSize_stopsAtTwiceBase {
+    UITraitCollection *largest = [self traitsForCategory:UIContentSizeCategoryAccessibilityExtraExtraExtraLarge];
+    for (UIFontTextStyle style in @[UIFontTextStyleBody, UIFontTextStyleHeadline]) {
+        for (NSNumber *size in @[@14, @16, @18, @22, @34]) {
+            UIFont *base = [UIFont systemFontOfSize:size.doubleValue];
+            UIFont *uncapped = [[UIFontMetrics metricsForTextStyle:style] scaledFontForFont:base compatibleWithTraitCollection:largest];
+            // Without the cap the system goes past 200%, so the cap must be what stops it.
+            XCTAssertGreaterThan(uncapped.pointSize, base.pointSize * 2, @"%@ %@", style, size);
+            UIFont *scaled = [CTUIUtils ct_scaledFont:base forTextStyle:style compatibleWithTraitCollection:largest];
+            XCTAssertEqualWithAccuracy(scaled.pointSize, base.pointSize * 2, 0.01, @"%@ %@", style, size);
+        }
+    }
+}
+
+- (void)test_scaledFont_everySize_matchesSystemScalingUpToTwiceBase {
+    for (UIFontTextStyle style in @[UIFontTextStyleBody, UIFontTextStyleHeadline]) {
+        for (NSNumber *size in @[@14, @17, @22, @34]) {
+            UIFont *base = [UIFont systemFontOfSize:size.doubleValue];
+            for (UIContentSizeCategory category in [self allContentSizeCategories]) {
+                UITraitCollection *traits = [self traitsForCategory:category];
+                UIFont *uncapped = [[UIFontMetrics metricsForTextStyle:style] scaledFontForFont:base compatibleWithTraitCollection:traits];
+                UIFont *scaled = [CTUIUtils ct_scaledFont:base forTextStyle:style compatibleWithTraitCollection:traits];
+                CGFloat expected = MIN(uncapped.pointSize, base.pointSize * 2);
+                XCTAssertEqualWithAccuracy(scaled.pointSize, expected, 0.01, @"%@ %@ %@", style, size, category);
+            }
+        }
+    }
+}
+
+- (void)test_scaledFont_bodyStyle_matchesDefaultMetrics {
+    // The templates used defaultMetrics before; body must scale the same way.
+    UIFont *base = [UIFont systemFontOfSize:18];
+    for (UIContentSizeCategory category in [self allContentSizeCategories]) {
+        UITraitCollection *traits = [self traitsForCategory:category];
+        UIFont *viaDefault = [UIFontMetrics.defaultMetrics scaledFontForFont:base compatibleWithTraitCollection:traits];
+        UIFont *viaBody = [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:base compatibleWithTraitCollection:traits];
+        XCTAssertEqualWithAccuracy(viaDefault.pointSize, viaBody.pointSize, 0.01, @"%@", category);
+    }
+}
+
+- (void)test_scaledFont_keepsBoldWeight {
+    UIFont *base = [UIFont boldSystemFontOfSize:22];
+    UIFont *scaled = [CTUIUtils ct_scaledFont:base forTextStyle:UIFontTextStyleHeadline
+                compatibleWithTraitCollection:[self traitsForCategory:UIContentSizeCategoryAccessibilityExtraExtraExtraLarge]];
+    XCTAssertTrue(scaled.fontDescriptor.symbolicTraits & UIFontDescriptorTraitBold);
+}
+
+- (void)test_applyScaledFontToLabel_capsAndFollowsTextSize {
+    UILabel *label = [[UILabel alloc] init];
+    label.font = [UIFont systemFontOfSize:22];
+    [CTUIUtils ct_applyScaledFontToLabel:label forTextStyle:UIFontTextStyleBody];
+    XCTAssertTrue(label.adjustsFontForContentSizeCategory);
+    XCTAssertLessThanOrEqual(label.font.pointSize, 44.01);
+    XCTAssertGreaterThan(label.font.pointSize, 0);
+}
+
+- (void)test_applyScaledFontToLabel_nilLabel_doesNotCrash {
+    XCTAssertNoThrow([CTUIUtils ct_applyScaledFontToLabel:nil forTextStyle:UIFontTextStyleBody]);
+}
+
+#pragma mark - ct_textScaleCompatibleWithTraitCollection:
+
+- (void)test_textScale_defaultSize_isOne {
+    CGFloat scale = [CTUIUtils ct_textScaleCompatibleWithTraitCollection:[self traitsForCategory:UIContentSizeCategoryLarge]];
+    XCTAssertEqualWithAccuracy(scale, 1.0, 0.001);
+}
+
+- (void)test_textScale_growsWithTextSizeAndStopsAtTwo {
+    CGFloat previous = 0;
+    for (UIContentSizeCategory category in [self allContentSizeCategories]) {
+        CGFloat scale = [CTUIUtils ct_textScaleCompatibleWithTraitCollection:[self traitsForCategory:category]];
+        XCTAssertGreaterThanOrEqual(scale, previous, @"%@", category);
+        XCTAssertLessThanOrEqual(scale, 2.001, @"%@", category);
+        previous = scale;
+    }
+    XCTAssertLessThan([CTUIUtils ct_textScaleCompatibleWithTraitCollection:[self traitsForCategory:UIContentSizeCategoryExtraSmall]], 1.0);
+    XCTAssertEqualWithAccuracy([CTUIUtils ct_textScaleCompatibleWithTraitCollection:[self traitsForCategory:UIContentSizeCategoryAccessibilityExtraExtraExtraLarge]], 2.0, 0.001);
+}
+
+- (void)test_textScale_matchesNativeBodyText {
+    UIFont *base = [UIFont systemFontOfSize:17];
+    for (UIContentSizeCategory category in [self allContentSizeCategories]) {
+        UITraitCollection *traits = [self traitsForCategory:category];
+        CGFloat native = [CTUIUtils ct_scaledFont:base forTextStyle:UIFontTextStyleBody compatibleWithTraitCollection:traits].pointSize / 17;
+        XCTAssertEqualWithAccuracy([CTUIUtils ct_textScaleCompatibleWithTraitCollection:traits], native, 0.001, @"%@", category);
+    }
 }
 
 #pragma mark - runningInsideAppExtension

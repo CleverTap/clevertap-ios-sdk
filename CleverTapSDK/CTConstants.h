@@ -95,6 +95,7 @@ extern NSString *const kSessionId;
 #define CLTAP_HANDSHAKE_DOMAIN @"CleverTapHandshakeDomain"
 #define CLTAP_ENCRYPTION_IN_TRANSIT_ENABLED @"CleverTapEncryptionInTransitEnabled"
 #define CLTAP_BETA_LABEL @"CleverTapBeta"
+#define CLTAP_INAPP_FONT_SCALE_ENABLED @"CleverTapInAppFontScaleEnabled"
 #define CLTAP_SESSION_LENGTH_MINS 20
 #define CLTAP_SESSION_LAST_VC_TRAIL @"last_session_vc_trail"
 #define CLTAP_FB_DOB_DATE_FORMAT @"MM/dd/yyyy"
@@ -165,6 +166,8 @@ static const NSTimeInterval kCTInboxRefreshMinInterval = 300.0;
 #define CLTAP_PE_VARIANTS_RESPONSE_KEY @"abVariantInfo"
 #define CLTAP_DISCARDED_EVENT_JSON_KEY @"d_e"
 #define CLTAP_INAPP_CLOSE_IV_WIDTH 40
+#define CLTAP_MAX_TEXT_SCALE 2.0
+#define CLTAP_INAPP_FONT_SCALE_STYLE_ATTRIBUTE @"data-ct-font-scale"
 #define CLTAP_NOTIFICATION_ID_TAG @"wzrk_id"
 #define CLTAP_WZRK_ACCT_ID @"wzrk_acct_id"
 #define CLTAP_NOTIFICATION_PIVOT @"wzrk_pivot"
@@ -335,6 +338,7 @@ static const NSInteger kCTNdFetchTypeMeta = 8;
 #define CLTAP_CTA_TAP_OUTSIDE_DISMISS @"Tap Outside to Dismiss"
 #define CLTAP_CTA_DISMISS_BUTTON @"Dismiss Button"
 #define CLTAP_CTA_DISMISS_PIP_API @"Dismiss PiP API"
+#define CLTAP_CTA_DISMISS_PIP_PAGE_SWITCH @"Dismiss PiP on Page Switch"
 
 // Split of Clicks: per-element identity and action descriptors added to the
 // Notification Clicked event for basic (native) and custom HTML in-apps.
@@ -344,6 +348,7 @@ static const NSInteger kCTNdFetchTypeMeta = 8;
 #define CLTAP_INAPP_ELEMENT_CLOSE_BUTTON @"closeButton"
 #define CLTAP_INAPP_ELEMENT_IMAGE @"image-1"
 #define CLTAP_INAPP_ELEMENT_DISMISS_API @"dismissApi"
+#define CLTAP_INAPP_ELEMENT_PAGE_SWITCH @"pageSwitch"
 #define CLTAP_INAPP_DATA_CLOSE @"close"
 
 // Advanced-builder media preload failures. The HTML template (image_interstitial.html)
@@ -375,6 +380,10 @@ static const NSInteger kCTNdFetchTypeMeta = 8;
 #define CLTAP_INAPP_MEDIA_CONTENT_DESCRIPTION @"alt_text"
 #define CLTAP_INAPP_TAP_OUTSIDE_DISMISS @"tap_outside_dismiss"
 #define CLTAP_INAPP_SWIPE_TO_DISMISS @"swipe_to_dismiss"
+#define CLTAP_INAPP_SAFE_AREA @"safeArea"
+#define CLTAP_INAPP_SAFE_AREA_CONTENT @"content"
+#define CLTAP_INAPP_SAFE_AREA_FULL @"full"
+#define CLTAP_INAPP_SAFE_AREA_NONE @"none"
 
 #define CLTAP_TRIGGER_BOOL_STRING_YES @"true"
 #define CLTAP_TRIGGER_BOOL_STRING_NO @"false"

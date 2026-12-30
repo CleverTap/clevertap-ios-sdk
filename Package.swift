@@ -31,8 +31,8 @@ let package = Package(
         ),
         .binaryTarget(
             name: "CleverTapSDK",
-            url: "https://d1new0xr8otir0.cloudfront.net/CleverTapSDK-7.9.2.xcframework.zip",
-            checksum: "59e54d0b3d35ef2d4cab905c8ddbf092a13db7b6aebd59b5f8994ce99d971f55"
+            url: "https://d1new0xr8otir0.cloudfront.net/CleverTapSDK-7.9.3.xcframework.zip",
+            checksum: "173a350c2e13d740d2c70941c4b3cbea7c2992cf52affdc61a839586e2a38cd5"
         ),
         .target(
             name: "CleverTapLocation",

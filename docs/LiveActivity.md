@@ -11,6 +11,10 @@ This guide covers everything you need to integrate the feature.
 > sample app in this repo. The snippets below use the same `FoodOrderActivityAttributes` type, so
 > you can cross‑reference them directly against the sample.
 
+> 📡 **Broadcast:** to update many phones with one push, such as a live match score, see
+> [Broadcast Live Activities](LiveActivityBroadcast.md). It uses the same setup and APIs as this
+> guide.
+
 ---
 
 ## Table of contents
@@ -28,6 +32,7 @@ This guide covers everything you need to integrate the feature.
 11. [Multi‑instance (multiple CleverTap accounts)](#multiinstance-multiple-clevertap-accounts)
 12. [onUserLogin behaviour](#onuserlogin-behaviour)
 13. [Platform limitations](#platform-limitations)
+14. [Broadcast Live Activities (iOS 18+)](LiveActivityBroadcast.md)
 
 ---
 
@@ -576,7 +581,7 @@ Token data events the SDK sends to the backend (for your reference):
 { "id": "<hex>", "type": "la", "action": "register",
   "liveActivityId": "<ActivityKit id>", "activityId": <wzrk_activityId>, "activityType": <wzrk_activityType> }
 
-// Per‑activity token unregister (on end / dismiss)
+// Per‑activity token unregister (once, on end / dismiss, only after a token register)
 { "type": "la", "action": "unregister",
   "liveActivityId": "<ActivityKit id>", "activityId": <wzrk_activityId>, "activityType": <wzrk_activityType> }
 ```
@@ -650,7 +655,7 @@ When you call `onUserLogin` (the device id / user changes) and an activity is ac
 active activity:
 
 1. Records a **`Live Activity` → `Ended`** event,
-2. Sends an **unregister** token event,
+2. Sends an **unregister** token event, if it sent a token register for that activity,
 3. Ends the visible activity, and
 4. Re‑sends the **PTS token** for the new user so the backend can start activities for them.
 

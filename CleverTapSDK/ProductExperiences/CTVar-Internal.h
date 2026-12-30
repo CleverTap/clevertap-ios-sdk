@@ -21,6 +21,8 @@ NS_ASSUME_NONNULL_BEGIN
 @property (readonly) BOOL hasChanged;
 @property (readonly) BOOL shouldDownloadFile;
 @property (readonly, strong, nullable) NSString *fileURL;
+/// Own copy of the default, so varsPayload never reads the host's object.
+@property (readonly, strong, nullable) id defaultValueSnapshot;
 
 - (BOOL)update;
 - (void)cacheComputedValues;

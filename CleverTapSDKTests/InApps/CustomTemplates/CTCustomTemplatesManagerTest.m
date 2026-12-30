@@ -14,7 +14,7 @@
 #import "CTTemplatePresenterMock.h"
 #import "CTTestTemplateProducer.h"
 #import "CTInAppNotificationDisplayDelegateMock.h"
-#import "CTFileDownloaderCustomTemplatesMock.h"
+#import "CleverTapSDKTests-Swift.h"
 #import "CTConstants.h"
 #import "CTSystemAppFunctions.h"
 

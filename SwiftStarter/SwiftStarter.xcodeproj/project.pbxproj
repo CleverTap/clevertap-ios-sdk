@@ -60,11 +60,17 @@
 		7B09715D168974AAC3C5C56B /* Pods_SwiftStarterUITests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 090810E065851ED45B5D5004 /* Pods_SwiftStarterUITests.framework */; };
 		7C5C69902E81341A215A103A /* Pods_SwiftStarter.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0E8061C2A25A8A648173F9CC /* Pods_SwiftStarter.framework */; };
 		AA011000BB00001234CAFE01 /* FoodOrderActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA001000BB00001234CAFE01 /* FoodOrderActivityAttributes.swift */; };
+		AA011000BB00001234CAFE02 /* FootballMatchActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA001000BB00001234CAFE02 /* FootballMatchActivityAttributes.swift */; };
 		AA012000BB00001234CAFE01 /* FoodOrderLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA002000BB00001234CAFE01 /* FoodOrderLiveActivityWidget.swift */; };
+		AA012000BB00001234CAFE02 /* FootballMatchLiveActivityWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA002000BB00001234CAFE02 /* FootballMatchLiveActivityWidget.swift */; };
 		AA013000BB00001234CAFE01 /* FoodOrderWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA003000BB00001234CAFE01 /* FoodOrderWidgetBundle.swift */; };
+		AA013000BB00001234CAFE02 /* FootballMatchWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA003000BB00001234CAFE02 /* FootballMatchWidgetBundle.swift */; };
 		AA014000BB00001234CAFE01 /* FoodOrderActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA001000BB00001234CAFE01 /* FoodOrderActivityAttributes.swift */; };
+		AA014000BB00001234CAFE02 /* FootballMatchActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA001000BB00001234CAFE02 /* FootballMatchActivityAttributes.swift */; };
 		AA015000BB00001234CAFE01 /* FoodOrderWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = AA005000BB00001234CAFE01 /* FoodOrderWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		AA015000BB00001234CAFE02 /* FootballMatchWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = AA005000BB00001234CAFE02 /* FootballMatchWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		AA016000BB00001234CAFE01 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA006000BB00001234CAFE01 /* WidgetKit.framework */; };
+		AA016000BB00001234CAFE02 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = AA006000BB00001234CAFE01 /* WidgetKit.framework */; };
 		C66B8E9308F22ABC05C46A79 /* Pods_SwiftStarter_NotificationService.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4A43C222A65860786E6D3045 /* Pods_SwiftStarter_NotificationService.framework */; };
 		CC001ABE00010000000A0002 /* LiveActivitiesViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC001ABE00010000000A0001 /* LiveActivitiesViewController.swift */; };
 		CC002ABE00010000000A0002 /* LiveActivityImpressionObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC002ABE00010000000A0001 /* LiveActivityImpressionObserver.swift */; };
@@ -128,6 +134,13 @@
 			remoteGlobalIDString = AA041000BB00001234CAFE01;
 			remoteInfo = FoodOrderWidget;
 		};
+		AA061000BB00001234CAFE02 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 0740611D20C1509E00D8F4C9 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = AA041000BB00001234CAFE02;
+			remoteInfo = FootballMatchWidget;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -161,6 +174,7 @@
 			files = (
 				49EA454C20E36104005E0E54 /* NotificationService.appex in Embed App Extensions */,
 				AA015000BB00001234CAFE01 /* FoodOrderWidget.appex in Embed App Extensions */,
+				AA015000BB00001234CAFE02 /* FootballMatchWidget.appex in Embed App Extensions */,
 			);
 			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -250,10 +264,15 @@
 		9E3795D3B1FCB3ECFB990587 /* Pods-SwiftStarter.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-SwiftStarter.release.xcconfig"; path = "Target Support Files/Pods-SwiftStarter/Pods-SwiftStarter.release.xcconfig"; sourceTree = "<group>"; };
 		A2875E5F44D5ED54F801299D /* Pods-SwiftStarterTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-SwiftStarterTests.debug.xcconfig"; path = "Target Support Files/Pods-SwiftStarterTests/Pods-SwiftStarterTests.debug.xcconfig"; sourceTree = "<group>"; };
 		AA001000BB00001234CAFE01 /* FoodOrderActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodOrderActivityAttributes.swift; sourceTree = "<group>"; };
+		AA001000BB00001234CAFE02 /* FootballMatchActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FootballMatchActivityAttributes.swift; sourceTree = "<group>"; };
 		AA002000BB00001234CAFE01 /* FoodOrderLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodOrderLiveActivityWidget.swift; sourceTree = "<group>"; };
+		AA002000BB00001234CAFE02 /* FootballMatchLiveActivityWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FootballMatchLiveActivityWidget.swift; sourceTree = "<group>"; };
 		AA003000BB00001234CAFE01 /* FoodOrderWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FoodOrderWidgetBundle.swift; sourceTree = "<group>"; };
+		AA003000BB00001234CAFE02 /* FootballMatchWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FootballMatchWidgetBundle.swift; sourceTree = "<group>"; };
 		AA004000BB00001234CAFE01 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		AA004000BB00001234CAFE02 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		AA005000BB00001234CAFE01 /* FoodOrderWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FoodOrderWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		AA005000BB00001234CAFE02 /* FootballMatchWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = FootballMatchWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		AA006000BB00001234CAFE01 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
 		B81B510EDD3350F43A8655B6 /* Pods_SwiftStarterTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_SwiftStarterTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		CC001ABE00010000000A0001 /* LiveActivitiesViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveActivitiesViewController.swift; sourceTree = "<group>"; };
@@ -344,6 +363,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA022000BB00001234CAFE02 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA016000BB00001234CAFE02 /* WidgetKit.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -360,6 +387,7 @@
 				0772937420F601FF0032DC42 /* SwiftWatchOS */,
 				0772938320F602020032DC42 /* SwiftWatchOS Extension */,
 				AA031000BB00001234CAFE01 /* FoodOrderWidget */,
+				AA031000BB00001234CAFE02 /* FootballMatchWidget */,
 				0740612620C1509E00D8F4C9 /* Products */,
 				1601882ACC5835F49EC79D5B /* Frameworks */,
 				E0DB6E43831792F6F889067E /* Pods */,
@@ -380,6 +408,7 @@
 				0772937320F601FF0032DC42 /* SwiftWatchOS.app */,
 				0772937F20F602020032DC42 /* SwiftWatchOS Extension.appex */,
 				AA005000BB00001234CAFE01 /* FoodOrderWidget.appex */,
+				AA005000BB00001234CAFE02 /* FootballMatchWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -396,6 +425,7 @@
 				CC001ABE00010000000A0001 /* LiveActivitiesViewController.swift */,
 				CC002ABE00010000000A0001 /* LiveActivityImpressionObserver.swift */,
 				AA001000BB00001234CAFE01 /* FoodOrderActivityAttributes.swift */,
+				AA001000BB00001234CAFE02 /* FootballMatchActivityAttributes.swift */,
 				577917AB27034C9B00C676F4 /* CustomDomainViewController.swift */,
 				57FB79F82DF81FED0097FB65 /* CustomAppInboxScreen.swift */,
 				F98E7CCC2487E68000610431 /* Supporting Files */,
@@ -536,6 +566,16 @@
 			path = FoodOrderWidget;
 			sourceTree = "<group>";
 		};
+		AA031000BB00001234CAFE02 /* FootballMatchWidget */ = {
+			isa = PBXGroup;
+			children = (
+				AA002000BB00001234CAFE02 /* FootballMatchLiveActivityWidget.swift */,
+				AA003000BB00001234CAFE02 /* FootballMatchWidgetBundle.swift */,
+				AA004000BB00001234CAFE02 /* Info.plist */,
+			);
+			path = FootballMatchWidget;
+			sourceTree = "<group>";
+		};
 		E0DB6E43831792F6F889067E /* Pods */ = {
 			isa = PBXGroup;
 			children = (
@@ -596,6 +636,7 @@
 				49EA454B20E36104005E0E54 /* PBXTargetDependency */,
 				0772938F20F602020032DC42 /* PBXTargetDependency */,
 				AA062000BB00001234CAFE01 /* PBXTargetDependency */,
+				AA062000BB00001234CAFE02 /* PBXTargetDependency */,
 			);
 			name = SwiftStarter;
 			productName = SwiftStarter;
@@ -767,6 +808,23 @@
 			productReference = AA005000BB00001234CAFE01 /* FoodOrderWidget.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		AA041000BB00001234CAFE02 /* FootballMatchWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AA051000BB00001234CAFE02 /* Build configuration list for PBXNativeTarget "FootballMatchWidget" */;
+			buildPhases = (
+				AA021000BB00001234CAFE02 /* Sources */,
+				AA022000BB00001234CAFE02 /* Frameworks */,
+				AA023000BB00001234CAFE02 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = FootballMatchWidget;
+			productName = FootballMatchWidget;
+			productReference = AA005000BB00001234CAFE02 /* FootballMatchWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -821,6 +879,9 @@
 					AA041000BB00001234CAFE01 = {
 						CreatedOnToolsVersion = 1500;
 					};
+					AA041000BB00001234CAFE02 = {
+						CreatedOnToolsVersion = 1500;
+					};
 				};
 			};
 			buildConfigurationList = 0740612020C1509E00D8F4C9 /* Build configuration list for PBXProject "SwiftStarter" */;
@@ -846,6 +907,7 @@
 				0772937220F601FF0032DC42 /* SwiftWatchOS */,
 				0772937E20F602020032DC42 /* SwiftWatchOS Extension */,
 				AA041000BB00001234CAFE01 /* FoodOrderWidget */,
+				AA041000BB00001234CAFE02 /* FootballMatchWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -933,6 +995,13 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA023000BB00001234CAFE02 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXShellScriptBuildPhase section */
@@ -988,9 +1057,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-SwiftStarter/Pods-SwiftStarter-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-SwiftStarter/Pods-SwiftStarter-frameworks-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -1027,9 +1100,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-SwiftTvOS/Pods-SwiftTvOS-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-SwiftTvOS/Pods-SwiftTvOS-frameworks-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -1066,9 +1143,13 @@
 			inputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-SwiftWatchOS Extension/Pods-SwiftWatchOS Extension-frameworks-${CONFIGURATION}-input-files.xcfilelist",
 			);
+			inputPaths = (
+			);
 			name = "[CP] Embed Pods Frameworks";
 			outputFileListPaths = (
 				"${PODS_ROOT}/Target Support Files/Pods-SwiftWatchOS Extension/Pods-SwiftWatchOS Extension-frameworks-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			outputPaths = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
@@ -1133,6 +1214,7 @@
 				CC001ABE00010000000A0002 /* LiveActivitiesViewController.swift in Sources */,
 				CC002ABE00010000000A0002 /* LiveActivityImpressionObserver.swift in Sources */,
 				AA014000BB00001234CAFE01 /* FoodOrderActivityAttributes.swift in Sources */,
+				AA014000BB00001234CAFE02 /* FootballMatchActivityAttributes.swift in Sources */,
 				57FB79FD2DF825680097FB65 /* AppInboxTableViewCell.swift in Sources */,
 				577917AC27034C9C00C676F4 /* CustomDomainViewController.swift in Sources */,
 				5784554F2E1BA506004EB946 /* FileVarsData.swift in Sources */,
@@ -1222,6 +1304,16 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		AA021000BB00001234CAFE02 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				AA011000BB00001234CAFE02 /* FootballMatchActivityAttributes.swift in Sources */,
+				AA012000BB00001234CAFE02 /* FootballMatchLiveActivityWidget.swift in Sources */,
+				AA013000BB00001234CAFE02 /* FootballMatchWidgetBundle.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -1264,6 +1356,11 @@
 			isa = PBXTargetDependency;
 			target = AA041000BB00001234CAFE01 /* FoodOrderWidget */;
 			targetProxy = AA061000BB00001234CAFE01 /* PBXContainerItemProxy */;
+		};
+		AA062000BB00001234CAFE02 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = AA041000BB00001234CAFE02 /* FootballMatchWidget */;
+			targetProxy = AA061000BB00001234CAFE02 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -1837,6 +1934,26 @@
 			};
 			name = Debug;
 		};
+		AA052000BB00001234CAFE02 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = A5J34NR598;
+				INFOPLIST_FILE = FootballMatchWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.clevertap.demo.FootballMatchWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
 		AA053000BB00001234CAFE01 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1850,6 +1967,26 @@
 					"@executable_path/../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.clevertap.demo.FoodOrderWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		AA053000BB00001234CAFE02 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = A5J34NR598;
+				INFOPLIST_FILE = FootballMatchWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.clevertap.demo.FootballMatchWidget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
 				SWIFT_VERSION = 5.0;
@@ -1955,6 +2092,15 @@
 			buildConfigurations = (
 				AA052000BB00001234CAFE01 /* Debug */,
 				AA053000BB00001234CAFE01 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AA051000BB00001234CAFE02 /* Build configuration list for PBXNativeTarget "FootballMatchWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AA052000BB00001234CAFE02 /* Debug */,
+				AA053000BB00001234CAFE02 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

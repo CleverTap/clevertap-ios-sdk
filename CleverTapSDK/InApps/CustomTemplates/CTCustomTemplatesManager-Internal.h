@@ -13,7 +13,7 @@
 #import "CleverTapInstanceConfig.h"
 #import "CTInAppNotification.h"
 #import "CTInAppNotificationDisplayDelegate.h"
-#import "CTFileDownloader.h"
+@class CTFileDownloader;
 
 @interface CTCustomTemplatesManager (Internal)
 

@@ -8,10 +8,13 @@
 #import <XCTest/XCTest.h>
 #import "CTPlistInfo.h"
 #import "CleverTap.h"
+#import "CTConstants.h"
+#import <OCMock/OCMock.h>
 
 // Expose private method for testing
 @interface CTPlistInfo (Test)
 - (void)setEncryption:(NSString *)encryptionLevel;
++ (NSString *)getMetaDataForAttribute:(NSString *)name;
 @end
 
 @interface CTPlistInfoTest : XCTestCase
@@ -22,6 +25,34 @@
 
 - (void)setUp {
     self.plist = [[CTPlistInfo alloc] init];
+}
+
+#pragma mark - inAppFontScaleEnabled
+
+- (BOOL)inAppFontScaleEnabledForPlistValue:(NSString *)value {
+    id plistClass = OCMClassMock([CTPlistInfo class]);
+    OCMStub(ClassMethod([plistClass getMetaDataForAttribute:CLTAP_INAPP_FONT_SCALE_ENABLED])).andReturn(value);
+    BOOL enabled = [[CTPlistInfo alloc] init].inAppFontScaleEnabled;
+    [plistClass stopMocking];
+    return enabled;
+}
+
+- (void)test_inAppFontScaleEnabled_keyUsesTheInfoPlistNameFormat {
+    XCTAssertEqualObjects(CLTAP_INAPP_FONT_SCALE_ENABLED, @"CleverTapInAppFontScaleEnabled");
+}
+
+- (void)test_inAppFontScaleEnabled_notInInfoPlist_isOn {
+    XCTAssertTrue(self.plist.inAppFontScaleEnabled);
+    XCTAssertTrue([self inAppFontScaleEnabledForPlistValue:nil]);
+}
+
+- (void)test_inAppFontScaleEnabled_zero_isOff {
+    XCTAssertFalse([self inAppFontScaleEnabledForPlistValue:@"0"]);
+}
+
+- (void)test_inAppFontScaleEnabled_otherValues_stayOn {
+    XCTAssertTrue([self inAppFontScaleEnabledForPlistValue:@"1"]);
+    XCTAssertTrue([self inAppFontScaleEnabledForPlistValue:@"off"]);
 }
 
 #pragma mark - setEncryption:

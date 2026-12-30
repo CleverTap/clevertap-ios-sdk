@@ -7,6 +7,8 @@
 //
 
 #import <XCTest/XCTest.h>
+#import <WebKit/WebKit.h>
+#import "CTConstants.h"
 #import "CTInAppDisplayViewControllerMock.h"
 #import "CTInAppNotificationDisplayDelegateMock.h"
 #import <OCMock/OCMock.h>
@@ -14,6 +16,12 @@
 #import "CTPiPContainerView.h"
 #import "CTPiPWindowController.h"
 #import "CTInAppHTMLViewController.h"
+#import "CTInAppUtils.h"
+#import "CTCoverViewController.h"
+#import "CTInterstitialViewController.h"
+#import "CTHalfInterstitialViewController.h"
+#import "CTHeaderViewController.h"
+#import "CTFooterViewController.h"
 
 // Implemented in CTPiPPayloadModel.m, not declared in its header.
 @interface CTPiPConfigModel (PiPTests)
@@ -40,6 +48,50 @@
 + (CGFloat)closeButtonX:(CGFloat)x width:(CGFloat)width containerWidth:(CGFloat)containerWidth leadingInset:(CGFloat)leadingInset trailingInset:(CGFloat)trailingInset;
 + (CGFloat)fixedWidth:(CGFloat)width cappedToAvailableWidth:(CGFloat)availableWidth;
 + (BOOL)topSafeAreaIsMostlyOutsideStatusBar:(CGFloat)topInset statusBarHeight:(CGFloat)statusBarHeight;
+@end
+
+@interface CTInAppDisplayViewController (TextScalingTests)
+- (UIButton *)setupViewForButton:(UIButton *)buttonView withData:(CTNotificationButton *)button withIndex:(NSInteger)index;
+- (void)keepFirstLineVisibleInLabel:(UILabel *)label;
+- (void)applyTextScaleToLabel:(UILabel *)label forTextStyle:(UIFontTextStyle)textStyle;
+@property (nonatomic, assign) BOOL textScalingEnabled;
+@end
+
+// These load the iPhone landscape xib whatever the simulator's orientation is.
+@interface CTCoverViewControllerPhoneLandscape : CTCoverViewController
+@end
+
+@implementation CTCoverViewControllerPhoneLandscape
+- (void)loadView {
+    [[CTInAppUtils bundle] loadNibNamed:@"CTCoverViewController~iphoneland" owner:self options:nil];
+}
+- (BOOL)deviceOrientationIsLandscape {
+    return YES;
+}
+@end
+
+@interface CTInterstitialViewControllerPhoneLandscape : CTInterstitialViewController
+@end
+
+@implementation CTInterstitialViewControllerPhoneLandscape
+- (void)loadView {
+    [[CTInAppUtils bundle] loadNibNamed:@"CTInterstitialViewController~iphoneland" owner:self options:nil];
+}
+- (BOOL)deviceOrientationIsLandscape {
+    return YES;
+}
+@end
+
+@interface CTHalfInterstitialViewControllerPhoneLandscape : CTHalfInterstitialViewController
+@end
+
+@implementation CTHalfInterstitialViewControllerPhoneLandscape
+- (void)loadView {
+    [[CTInAppUtils bundle] loadNibNamed:@"CTHalfInterstitialViewController~iphoneland" owner:self options:nil];
+}
+- (BOOL)deviceOrientationIsLandscape {
+    return YES;
+}
 @end
 
 @interface CTInAppHTMLViewController (TransitionTests)
@@ -82,6 +134,11 @@
 - (void)layoutForAppOrientation;
 @end
 
+// Private page-switch helper, exercised by the parsing/navigation tests below.
+@interface CTPiPWindowController (PageSwitchTests)
+- (UIViewController *)topMostViewControllerFrom:(UIViewController *)vc;
+@end
+
 // A PiP on the main screen in an app drawn in a fixed orientation.
 @interface CTPiPWindowControllerFixedAppOrientation : CTPiPWindowController
 @property (nonatomic, assign) UIInterfaceOrientation testAppOrientation;
@@ -119,6 +176,404 @@
     self.viewController = nil;
 
     [super tearDown];
+}
+
+#pragma mark Button text scaling Tests
+
+- (void)testFontScaleFlagOffKeepsLabelAndButtonFontsFixed {
+    self.viewController.textScalingEnabled = NO;
+    UILabel *label = [[UILabel alloc] init];
+    label.font = [UIFont systemFontOfSize:20];
+    [self.viewController applyTextScaleToLabel:label forTextStyle:UIFontTextStyleBody];
+    XCTAssertEqual(label.font.pointSize, 20);
+    XCTAssertFalse(label.adjustsFontForContentSizeCategory);
+
+    CTNotificationButton *data = [[CTNotificationButton alloc] initWithJSON:@{ @"text": @"Shop" }];
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.titleLabel.font = [UIFont systemFontOfSize:22];
+    [self.viewController setupViewForButton:button withData:data withIndex:0];
+    XCTAssertEqual(button.titleLabel.font.pointSize, 22);
+    XCTAssertFalse(button.titleLabel.adjustsFontForContentSizeCategory);
+    XCTAssertEqual(button.titleLabel.lineBreakMode, NSLineBreakByTruncatingTail);
+}
+
+- (void)testFontScaleFlagOnScalesLabelFontsUpToTwice {
+    XCTAssertTrue(self.viewController.textScalingEnabled);
+    UILabel *label = [[UILabel alloc] init];
+    label.font = [UIFont systemFontOfSize:20];
+    [self.viewController applyTextScaleToLabel:label forTextStyle:UIFontTextStyleBody];
+    XCTAssertTrue(label.adjustsFontForContentSizeCategory);
+    XCTAssertEqualWithAccuracy(label.font.pointSize, 20 * [CTUIUtils ct_textScaleCompatibleWithTraitCollection:nil], 0.6);
+    XCTAssertLessThanOrEqual(label.font.pointSize, 40.01);
+}
+
+- (void)testFontScaleFlagAppliesToEveryNativeTemplate {
+    NSDictionary *cases = @{ @"cover": [CTCoverViewControllerPhoneLandscape class],
+                             @"interstitial": [CTInterstitialViewControllerPhoneLandscape class],
+                             @"half-interstitial": [CTHalfInterstitialViewControllerPhoneLandscape class],
+                             @"header-template": [CTHeaderViewController class],
+                             @"footer-template": [CTFooterViewController class] };
+    for (NSNumber *enabled in @[ @NO, @YES ]) {
+        for (NSString *type in cases) {
+            CTInAppDisplayViewController *controller = [self laidOutController:cases[type]
+                                                                          json:[self inAppOfType:type title:@"Title" buttonTexts:@[ @"Shop" ]]
+                                                                          size:CGSizeMake(874, 402)
+                                                            textScalingEnabled:enabled.boolValue];
+            for (NSString *key in @[ @"titleLabel", @"bodyLabel" ]) {
+                UILabel *label = [controller valueForKey:key];
+                XCTAssertEqual(label.adjustsFontForContentSizeCategory, enabled.boolValue, @"%@ %@ %@", type, key, enabled);
+            }
+            UIButton *button = [controller valueForKey:@"firstButton"];
+            XCTAssertEqual(button.titleLabel.adjustsFontForContentSizeCategory, enabled.boolValue, @"%@ button %@", type, enabled);
+        }
+    }
+}
+
+- (void)testSetupViewForButtonTruncatesWithoutShrinking {
+    CTNotificationButton *data = [[CTNotificationButton alloc] initWithJSON:@{ @"text": @"A very long button title that will not fit" }];
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.titleLabel.font = [UIFont systemFontOfSize:22];
+
+    [self.viewController setupViewForButton:button withData:data withIndex:0];
+
+    XCTAssertFalse(button.titleLabel.adjustsFontSizeToFitWidth);
+    XCTAssertEqual(button.titleLabel.lineBreakMode, NSLineBreakByTruncatingTail);
+    XCTAssertTrue(button.titleLabel.adjustsFontForContentSizeCategory);
+    XCTAssertLessThanOrEqual(button.titleLabel.font.pointSize, 44.01);
+}
+
+- (NSDictionary *)inAppOfType:(NSString *)type title:(NSString *)title buttonTexts:(NSArray<NSString *> *)buttonTexts {
+    NSMutableArray *buttons = [NSMutableArray array];
+    for (NSString *text in buttonTexts) {
+        [buttons addObject:@{ @"text": text, @"color": @"#FFFFFF", @"bg": @"#1E88E5" }];
+    }
+    return @{ @"ti": @1, @"type": type, @"bg": @"#FFFFFF",
+              @"title": @{ @"text": title, @"color": @"#000000" },
+              @"message": @{ @"text": @"Get up to 60% off on jackets, boots and sweaters. The sale runs all week.", @"color": @"#333333" },
+              @"buttons": buttons };
+}
+
+- (CTInAppDisplayViewController *)laidOutController:(Class)cls json:(NSDictionary *)json size:(CGSize)size {
+    return [self laidOutController:cls json:json size:size textScalingEnabled:YES];
+}
+
+- (CTInAppDisplayViewController *)laidOutController:(Class)cls json:(NSDictionary *)json size:(CGSize)size textScalingEnabled:(BOOL)textScalingEnabled {
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:json];
+    CTInAppDisplayViewController *controller = [[cls alloc] initWithNotification:notification];
+    controller.textScalingEnabled = textScalingEnabled;
+    controller.view.frame = CGRectMake(0, 0, size.width, size.height);
+    [controller.view layoutIfNeeded];
+    return controller;
+}
+
+- (void)testLandscapeButtonsKeepAGapWhenTitlesAreTooWide {
+    // Text wider than half the row used to push the second button over the first.
+    NSString *wide = @"Shop the whole winter collection before it is gone";
+    NSDictionary *cases = @{ @"interstitial": [CTInterstitialViewControllerPhoneLandscape class],
+                             @"half-interstitial": [CTHalfInterstitialViewControllerPhoneLandscape class] };
+    for (NSString *type in cases) {
+        CTInAppDisplayViewController *controller = [self laidOutController:cases[type]
+                                                                      json:[self inAppOfType:type title:@"Title" buttonTexts:@[ wide, wide ]]
+                                                                      size:CGSizeMake(874, 402)];
+        UIButton *first = [controller valueForKey:@"firstButton"];
+        UIButton *second = [controller valueForKey:@"secondButton"];
+        CGRect firstFrame = [first convertRect:first.bounds toView:controller.view];
+        CGRect secondFrame = [second convertRect:second.bounds toView:controller.view];
+        XCTAssertGreaterThanOrEqual(CGRectGetMinX(secondFrame) - CGRectGetMaxX(firstFrame), 9.5, @"%@", type);
+    }
+}
+
+- (void)testLandscapeSingleButtonStillFillsTheRow {
+    NSDictionary *cases = @{ @"interstitial": [CTInterstitialViewControllerPhoneLandscape class],
+                             @"half-interstitial": [CTHalfInterstitialViewControllerPhoneLandscape class] };
+    for (NSString *type in cases) {
+        CTInAppDisplayViewController *controller = [self laidOutController:cases[type]
+                                                                      json:[self inAppOfType:type title:@"Title" buttonTexts:@[ @"Shop the sale" ]]
+                                                                      size:CGSizeMake(874, 402)];
+        UIButton *first = [controller valueForKey:@"firstButton"];
+        UIView *row = [controller valueForKey:@"buttonsContainer"];
+        XCTAssertGreaterThan(row.bounds.size.width, 0, @"%@", type);
+        XCTAssertEqualWithAccuracy(first.frame.size.width, row.bounds.size.width, 0.5, @"%@", type);
+    }
+}
+
+- (void)testCoverLandscapeKeepsOneMessageLineUnderALongTitle {
+    // On a short landscape screen a 2 line title used to leave the message a sliver
+    // cut through the middle of its first line.
+    NSString *longTitle = @"Your winter sale is now live in every single store near you, all week long";
+    CTInAppDisplayViewController *controller = [self laidOutController:[CTCoverViewControllerPhoneLandscape class]
+                                                                  json:[self inAppOfType:@"cover" title:longTitle buttonTexts:@[ @"Shop", @"Later" ]]
+                                                                  size:CGSizeMake(874, 300)];
+    for (NSString *key in @[ @"titleLabel", @"bodyLabel" ]) {
+        UILabel *label = [controller valueForKey:key];
+        XCTAssertGreaterThanOrEqual(label.frame.size.height, ceil(label.font.lineHeight) - 0.01, @"%@", key);
+    }
+}
+
+- (void)testCoverLandscapeKeepsItsGapsWhenThereIsRoom {
+    CTInAppDisplayViewController *controller = [self laidOutController:[CTCoverViewControllerPhoneLandscape class]
+                                                                  json:[self inAppOfType:@"cover" title:@"Sale" buttonTexts:@[ @"Shop" ]]
+                                                                  size:CGSizeMake(874, 402)];
+    UILabel *title = [controller valueForKey:@"titleLabel"];
+    UILabel *body = [controller valueForKey:@"bodyLabel"];
+    UIView *buttons = ((UIButton *)[controller valueForKey:@"firstButton"]).superview;
+    XCTAssertEqual(body.superview, title.superview);
+    XCTAssertEqual(buttons.superview, title.superview);
+    XCTAssertEqualWithAccuracy(CGRectGetMinY(body.frame) - CGRectGetMaxY(title.frame), 30, 0.5);
+    XCTAssertEqualWithAccuracy(CGRectGetHeight(title.superview.bounds) - CGRectGetMaxY(buttons.frame), 60, 0.5);
+}
+
+- (UILabel *)labelInViewController:(NSString *)text {
+    UIView *root = self.viewController.view;
+    UILabel *label = [[UILabel alloc] init];
+    label.translatesAutoresizingMaskIntoConstraints = NO;
+    label.font = [UIFont systemFontOfSize:20];
+    label.text = text;
+    [root addSubview:label];
+    [NSLayoutConstraint activateConstraints:@[ [label.topAnchor constraintEqualToAnchor:root.topAnchor],
+                                               [label.leadingAnchor constraintEqualToAnchor:root.leadingAnchor],
+                                               [label.trailingAnchor constraintEqualToAnchor:root.trailingAnchor] ]];
+    return label;
+}
+
+- (NSLayoutConstraint *)firstLineConstraintOfLabel:(UILabel *)label {
+    for (NSLayoutConstraint *constraint in label.constraints) {
+        if (constraint.firstItem == label && constraint.firstAttribute == NSLayoutAttributeHeight &&
+            constraint.relation == NSLayoutRelationGreaterThanOrEqual) {
+            return constraint;
+        }
+    }
+    return nil;
+}
+
+- (void)testKeepFirstLineVisibleFollowsTextSizeAndIgnoresEmptyLabels {
+    UILabel *label = [self labelInViewController:@"Message"];
+    [self.viewController keepFirstLineVisibleInLabel:label];
+    NSLayoutConstraint *minimum = [self firstLineConstraintOfLabel:label];
+    XCTAssertNotNil(minimum);
+    XCTAssertEqual(minimum.priority, UILayoutPriorityRequired - 1);
+    XCTAssertEqualWithAccuracy(minimum.constant, ceil(label.font.lineHeight), 0.01);
+
+    // The text size changed while the in-app is on screen.
+    label.font = [UIFont systemFontOfSize:40];
+    [self.viewController.view setNeedsLayout];
+    [self.viewController.view layoutIfNeeded];
+    XCTAssertEqualWithAccuracy(minimum.constant, ceil(label.font.lineHeight), 0.01);
+
+    label.text = @"";
+    [self.viewController.view setNeedsLayout];
+    [self.viewController.view layoutIfNeeded];
+    XCTAssertEqual(minimum.constant, 0);
+}
+
+- (NSString *)resultOfJS:(NSString *)js inWebView:(WKWebView *)webView until:(BOOL (^)(NSString *value))done {
+    __block NSString *last = nil;
+    NSDate *deadline = [NSDate dateWithTimeIntervalSinceNow:10];
+    while ([deadline timeIntervalSinceNow] > 0) {
+        __block BOOL returned = NO;
+        [webView evaluateJavaScript:js completionHandler:^(id value, NSError *error) {
+            last = [value isKindOfClass:[NSString class]] ? value : nil;
+            returned = YES;
+        }];
+        while (!returned && [deadline timeIntervalSinceNow] > 0) {
+            [[NSRunLoop mainRunLoop] runMode:NSDefaultRunLoopMode beforeDate:[NSDate dateWithTimeIntervalSinceNow:0.05]];
+        }
+        if (last && done(last)) {
+            return last;
+        }
+        [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.1]];
+    }
+    return last;
+}
+
+- (void)testHTMLInAppRemTextFollowsTheSystemTextSize {
+    NSString *html = @"<html><head><style>p{font-size:1rem}</style></head><body><p id='p'>Text</p></body></html>";
+    NSDictionary *inApp = @{ @"ti": @1, @"format": @"custom-html", @"d": @{ @"html": html },
+                             @"w": @{ @"pos": @"c", @"xp": @90, @"yp": @85, @"dk": @NO, @"sc": @YES } };
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
+    XCTAssertNil(notification.error);
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
+    CTInAppHTMLViewController *controller = [[CTInAppHTMLViewController alloc] initWithNotification:notification config:config];
+    [controller loadViewIfNeeded];
+    WKWebView *webView = (WKWebView *)[controller.view viewWithTag:188293];
+    XCTAssertTrue([webView isKindOfClass:[WKWebView class]]);
+
+    long percent = lround(MIN([CTUIUtils ct_textScaleCompatibleWithTraitCollection:nil], CLTAP_MAX_TEXT_SCALE) * 100.0);
+    NSString *js = @"document.getElementById('p') ? parseFloat(getComputedStyle(document.getElementById('p')).fontSize) + '|' + "
+                   @"getComputedStyle(document.documentElement).getPropertyValue('--ct-font-scale').trim() : ''";
+    NSString *result = [self resultOfJS:js inWebView:webView until:^BOOL(NSString *value) { return value.length > 0; }];
+    NSArray<NSString *> *parts = [result componentsSeparatedByString:@"|"];
+    XCTAssertEqual(parts.count, 2u, @"%@", result);
+    if (percent > 100) {
+        XCTAssertEqualWithAccuracy(parts.firstObject.doubleValue, 16.0 * percent / 100.0, 0.01, @"%@", result);
+        XCTAssertEqualWithAccuracy(parts.lastObject.doubleValue, percent / 100.0, 0.001, @"%@", result);
+    } else {
+        XCTAssertEqualWithAccuracy(parts.firstObject.doubleValue, 16.0, 0.01, @"%@", result);
+        XCTAssertEqualObjects(parts.lastObject, @"", @"%@", result);
+    }
+}
+
+- (CTInAppHTMLViewController *)textSizeControllerWithHTML:(NSString *)html {
+    return [self textSizeControllerWithHTML:html textScalingEnabled:YES];
+}
+
+- (CTInAppHTMLViewController *)textSizeControllerWithHTML:(NSString *)html textScalingEnabled:(BOOL)textScalingEnabled {
+    NSDictionary *inApp = @{ @"ti": @1, @"format": @"custom-html", @"d": @{ @"html": html },
+                             @"w": @{ @"pos": @"c", @"xp": @90, @"yp": @85, @"dk": @NO, @"sc": @YES } };
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:inApp];
+    XCTAssertNil(notification.error);
+    CleverTapInstanceConfig *config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"testAccount" accountToken:@"testToken"];
+    CTInAppHTMLViewController *controller = [[CTInAppHTMLViewController alloc] initWithNotification:notification config:config];
+    controller.textScalingEnabled = textScalingEnabled;
+    [controller loadViewIfNeeded];
+    return controller;
+}
+
+- (BOOL)canOverrideTraits {
+    if (@available(iOS 17.0, *)) {
+        return YES;
+    }
+    return NO;
+}
+
+- (void)changeTextSizeOf:(CTInAppHTMLViewController *)controller to:(UIContentSizeCategory)category {
+    if (@available(iOS 17.0, *)) {
+        controller.traitOverrides.preferredContentSizeCategory = category;
+        [controller updateTraitsIfNeeded];
+    }
+}
+
+- (double)rootSizeForCategory:(UIContentSizeCategory)category {
+    UITraitCollection *traits = category ? [UITraitCollection traitCollectionWithPreferredContentSizeCategory:category] : nil;
+    long percent = lround(MIN([CTUIUtils ct_textScaleCompatibleWithTraitCollection:traits], CLTAP_MAX_TEXT_SCALE) * 100.0);
+    return percent > 100 ? 16.0 * percent / 100.0 : 16.0;
+}
+
+- (NSArray<NSString *> *)textSizeInWebView:(WKWebView *)webView until:(BOOL (^)(double size))done {
+    NSString *js = @"document.getElementById('p') ? parseFloat(getComputedStyle(document.getElementById('p')).fontSize) + '|' + "
+                   @"getComputedStyle(document.documentElement).getPropertyValue('--ct-font-scale').trim() + '|' + "
+                   @"document.querySelectorAll('style[data-ct-font-scale]').length : ''";
+    NSString *result = [self resultOfJS:js inWebView:webView until:^BOOL(NSString *value) {
+        NSArray<NSString *> *parts = [value componentsSeparatedByString:@"|"];
+        return parts.count == 3 && done(parts.firstObject.doubleValue);
+    }];
+    return [result componentsSeparatedByString:@"|"];
+}
+
+- (void)testHTMLInAppTextFollowsATextSizeChangeWhileOpen {
+    XCTSkipUnless([self canOverrideTraits]);
+    NSString *html = @"<html><head><style>p{font-size:1rem}</style></head><body><p id='p'>Text</p></body></html>";
+    CTInAppHTMLViewController *controller = [self textSizeControllerWithHTML:html];
+    WKWebView *webView = (WKWebView *)[controller.view viewWithTag:188293];
+    XCTAssertTrue([webView isKindOfClass:[WKWebView class]]);
+    NSArray<NSString *> *loaded = [self textSizeInWebView:webView until:^BOOL(double size) { return size > 0; }];
+    XCTAssertEqual(loaded.count, 3u, @"%@", loaded);
+
+    NSArray<UIContentSizeCategory> *steps = @[ UIContentSizeCategoryAccessibilityExtraExtraExtraLarge,
+                                               UIContentSizeCategoryAccessibilityLarge,
+                                               UIContentSizeCategoryLarge,
+                                               UIContentSizeCategoryAccessibilityExtraLarge ];
+    for (UIContentSizeCategory category in steps) {
+        [self changeTextSizeOf:controller to:category];
+        double expected = [self rootSizeForCategory:category];
+        NSArray<NSString *> *parts = [self textSizeInWebView:webView until:^BOOL(double size) { return fabs(size - expected) < 0.01; }];
+        XCTAssertEqual(parts.count, 3u, @"%@ %@", category, parts);
+        XCTAssertEqualWithAccuracy(parts[0].doubleValue, expected, 0.01, @"%@ %@", category, parts);
+        if (expected > 16.0) {
+            XCTAssertEqualWithAccuracy(parts[1].doubleValue, expected / 16.0, 0.001, @"%@ %@", category, parts);
+            XCTAssertEqualObjects(parts[2], @"1", @"%@ %@", category, parts);
+        } else {
+            XCTAssertEqualObjects(parts[1], @"", @"%@ %@", category, parts);
+            XCTAssertEqualObjects(parts[2], @"0", @"%@ %@", category, parts);
+        }
+    }
+}
+
+- (void)testHTMLInAppTextSizeChangeKeepsThePageRootSizeRule {
+    NSString *html = @"<html><head><style>html{font-size:10px}p{font-size:1rem;margin:calc(1px * var(--ct-font-scale, 1))}</style></head>"
+                     @"<body><p id='p'>Text</p></body></html>";
+    XCTSkipUnless([self canOverrideTraits]);
+    CTInAppHTMLViewController *controller = [self textSizeControllerWithHTML:html];
+    WKWebView *webView = (WKWebView *)[controller.view viewWithTag:188293];
+    [self textSizeInWebView:webView until:^BOOL(double size) { return size > 0; }];
+
+    [self changeTextSizeOf:controller to:UIContentSizeCategoryLarge];
+    [self changeTextSizeOf:controller to:UIContentSizeCategoryAccessibilityExtraExtraExtraLarge];
+    NSString *margin = [self resultOfJS:@"getComputedStyle(document.getElementById('p')).marginTop" inWebView:webView
+                                  until:^BOOL(NSString *value) { return [value isEqualToString:@"2px"]; }];
+    XCTAssertEqualObjects(margin, @"2px");
+    NSArray<NSString *> *parts = [self textSizeInWebView:webView until:^BOOL(double size) { return size > 0; }];
+    XCTAssertEqualWithAccuracy(parts[0].doubleValue, 10.0, 0.01, @"%@", parts);
+    XCTAssertEqualObjects(parts[1], @"2", @"%@", parts);
+}
+
+- (void)testHTMLInAppFontScaleFlagOffAddsNoTagAndIgnoresTextSizeChanges {
+    XCTSkipUnless([self canOverrideTraits]);
+    NSString *html = @"<html><head><style>p{font-size:1rem}</style></head><body><p id='p'>Text</p></body></html>";
+    CTInAppHTMLViewController *controller = [self textSizeControllerWithHTML:html textScalingEnabled:NO];
+    WKWebView *webView = (WKWebView *)[controller.view viewWithTag:188293];
+    NSArray<NSString *> *loaded = [self textSizeInWebView:webView until:^BOOL(double size) { return size > 0; }];
+    XCTAssertEqualObjects(loaded, (@[ @"16", @"", @"0" ]));
+
+    for (UIContentSizeCategory category in @[ UIContentSizeCategoryAccessibilityLarge, UIContentSizeCategoryAccessibilityExtraExtraExtraLarge ]) {
+        [self changeTextSizeOf:controller to:category];
+        [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+        NSArray<NSString *> *parts = [self textSizeInWebView:webView until:^BOOL(double size) { return size > 0; }];
+        XCTAssertEqualObjects(parts, (@[ @"16", @"", @"0" ]), @"%@", category);
+    }
+}
+
+- (void)testHTMLInAppTextSizeChangeLeavesThePageStyleTagsAlone {
+    XCTSkipUnless([self canOverrideTraits]);
+    NSString *html = @"<html><head><style id='own'>:root{--ct-font-scale:1}p{font-size:1rem;color:rgb(1, 2, 3)}</style></head>"
+                     @"<body><p id='p'>Text</p></body></html>";
+    CTInAppHTMLViewController *controller = [self textSizeControllerWithHTML:html];
+    WKWebView *webView = (WKWebView *)[controller.view viewWithTag:188293];
+    [self textSizeInWebView:webView until:^BOOL(double size) { return size > 0; }];
+    NSString *own = @"(document.getElementById('own') ? document.getElementById('own').textContent : 'gone') + '|' + "
+                    @"getComputedStyle(document.getElementById('p')).color";
+    NSString *expected = @":root{--ct-font-scale:1}p{font-size:1rem;color:rgb(1, 2, 3)}|rgb(1, 2, 3)";
+
+    for (UIContentSizeCategory category in @[ UIContentSizeCategoryLarge, UIContentSizeCategoryAccessibilityExtraExtraExtraLarge,
+                                              UIContentSizeCategoryLarge ]) {
+        [self changeTextSizeOf:controller to:category];
+        double root = [self rootSizeForCategory:category];
+        NSArray<NSString *> *parts = [self textSizeInWebView:webView until:^BOOL(double size) { return fabs(size - root) < 0.01; }];
+        XCTAssertEqualWithAccuracy(parts[0].doubleValue, root, 0.01, @"%@ %@", category, parts);
+        XCTAssertEqualObjects(parts[2], root > 16.0 ? @"1" : @"0", @"%@ %@", category, parts);
+        NSString *result = [self resultOfJS:own inWebView:webView until:^BOOL(NSString *value) { return value.length > 0; }];
+        XCTAssertEqualObjects(result, expected, @"%@", category);
+    }
+}
+
+- (void)testHTMLInAppIgnoresATraitChangeWithTheSameTextSize {
+    NSString *html = @"<html><head><style>p{font-size:1rem}</style></head><body><p id='p'>Text</p></body></html>";
+    CTInAppHTMLViewController *controller = [self textSizeControllerWithHTML:html];
+    WKWebView *webView = (WKWebView *)[controller.view viewWithTag:188293];
+    [self textSizeInWebView:webView until:^BOOL(double size) { return size > 0; }];
+    [webView evaluateJavaScript:@"var t = document.querySelector('style[data-ct-font-scale]');"
+                                @"if (!t) { t = document.createElement('style'); t.setAttribute('data-ct-font-scale', '');"
+                                @" document.head.insertBefore(t, document.head.firstChild); }"
+                                @"t.textContent = ':root{--ct-font-scale:3}html{font-size:300%}';"
+              completionHandler:nil];
+    [self textSizeInWebView:webView until:^BOOL(double size) { return fabs(size - 48.0) < 0.01; }];
+
+    [controller traitCollectionDidChange:controller.traitCollection];
+    [[NSRunLoop mainRunLoop] runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.5]];
+    NSArray<NSString *> *parts = [self textSizeInWebView:webView until:^BOOL(double size) { return size > 0; }];
+    XCTAssertEqualWithAccuracy(parts[0].doubleValue, 48.0, 0.01, @"%@", parts);
+}
+
+- (void)testKeepFirstLineVisibleForgetsLabelsFromAnOldLayout {
+    UILabel *oldLabel = [self labelInViewController:@"Old"];
+    [self.viewController keepFirstLineVisibleInLabel:oldLabel];
+    // A rotation loads the xib again and the old labels leave the view.
+    [oldLabel removeFromSuperview];
+    UILabel *newLabel = [self labelInViewController:@"New"];
+    [self.viewController keepFirstLineVisibleInLabel:newLabel];
+    NSArray<NSLayoutConstraint *> *tracked = [self.viewController valueForKey:@"firstLineConstraints"];
+    XCTAssertEqual(tracked.count, 1);
+    XCTAssertEqual(tracked.firstObject.firstItem, newLabel);
 }
 
 #pragma mark triggerInAppAction Tests
@@ -864,6 +1319,167 @@
         CGRect expected = isAIB.boolValue ? CGRectMake(0, 0, 402, 874) : CGRectMake(0, 62, 402, 778);
         XCTAssertTrue(CGRectEqualToRect(webView.frame, expected), @"case %@ web view %@", testCase, NSStringFromCGRect(webView.frame));
     }
+}
+
+#pragma mark PiP onTap / closeOnPageSwitch tests
+
+- (CTPiPContainerView *)pipContainerWithOnTap:(NSString *)onTap onClick:(NSDictionary *)onClick {
+    NSMutableDictionary *pip = [@{ @"width": @40, @"onTap": onTap } mutableCopy];
+    if (onClick) { pip[@"onClick"] = onClick; }
+    CTPiPConfigModel *config = [CTPiPConfigModel modelFromJSON:pip];
+    CTPiPMediaModel *media = [CTPiPMediaModel modelFromJSON:@{ @"url": @"https://example.com/a.png" }];
+    CTPiPMediaView *mediaView = [[CTPiPMediaView alloc] initWithMedia:media];
+    return [[CTPiPContainerView alloc] initWithConfig:config showClose:YES mediaView:mediaView];
+}
+
+- (CTPiPControlsView *)pipControlsWithOnTap:(NSString *)onTap onClick:(NSDictionary *)onClick {
+    CTPiPConfigModel *config = [CTPiPConfigModel modelFromJSON:@{ @"onTap": onTap, @"onClick": onClick }];
+    return [[CTPiPControlsView alloc] initWithConfig:config isVideoType:NO];
+}
+
+// onTap parses the three known values; anything else — missing, unknown, wrong type or an
+// explicit JSON null — falls back to the controls default without raising.
+- (void)testPiPOnTapParsing {
+    XCTAssertEqual([CTPiPConfigModel modelFromJSON:@{ @"onTap": @"controls" }].onTap, CTPiPOnTapActionControls);
+    XCTAssertEqual([CTPiPConfigModel modelFromJSON:@{ @"onTap": @"redirect" }].onTap, CTPiPOnTapActionRedirect);
+    XCTAssertEqual([CTPiPConfigModel modelFromJSON:@{ @"onTap": @"expand" }].onTap, CTPiPOnTapActionExpand);
+    XCTAssertEqual([CTPiPConfigModel modelFromJSON:@{}].onTap, CTPiPOnTapActionControls);
+    XCTAssertEqual([CTPiPConfigModel modelFromJSON:@{ @"onTap": @"bogus" }].onTap, CTPiPOnTapActionControls);
+    XCTAssertEqual([CTPiPConfigModel modelFromJSON:@{ @"onTap": @42 }].onTap, CTPiPOnTapActionControls);
+    XCTAssertEqual([CTPiPConfigModel modelFromJSON:@{ @"onTap": [NSNull null] }].onTap, CTPiPOnTapActionControls);
+}
+
+// closeOnPageSwitch accepts only a real boolean; missing, null or a non-number defaults to NO
+// without raising (NSNull / NSString do not respond to boolValue safely here).
+- (void)testPiPCloseOnPageSwitchParsing {
+    XCTAssertTrue([CTPiPConfigModel modelFromJSON:@{ @"closeOnPageSwitch": @YES }].closeOnPageSwitch);
+    XCTAssertFalse([CTPiPConfigModel modelFromJSON:@{ @"closeOnPageSwitch": @NO }].closeOnPageSwitch);
+    XCTAssertFalse([CTPiPConfigModel modelFromJSON:@{}].closeOnPageSwitch);
+    XCTAssertFalse([CTPiPConfigModel modelFromJSON:@{ @"closeOnPageSwitch": [NSNull null] }].closeOnPageSwitch);
+    XCTAssertFalse([CTPiPConfigModel modelFromJSON:@{ @"closeOnPageSwitch": @"true" }].closeOnPageSwitch);
+}
+
+// controls mode hides the auxiliary controls at launch (tap reveals them); redirect and expand
+// keep them visible for the life of the PiP.
+- (void)testPiPInitialControlVisibilityPerMode {
+    CTPiPContainerView *controls = [self pipContainerWithOnTap:@"controls" onClick:nil];
+    [controls applyInitialControlVisibility];
+    XCTAssertFalse([[controls valueForKey:@"controlsVisible"] boolValue]);
+
+    CTPiPContainerView *redirect = [self pipContainerWithOnTap:@"redirect"
+                                                        onClick:@{ @"type": @"url", @"ios": @"https://x.com" }];
+    [redirect applyInitialControlVisibility];
+    XCTAssertTrue([[redirect valueForKey:@"controlsVisible"] boolValue]);
+
+    CTPiPContainerView *expand = [self pipContainerWithOnTap:@"expand" onClick:nil];
+    [expand applyInitialControlVisibility];
+    XCTAssertTrue([[expand valueForKey:@"controlsVisible"] boolValue]);
+}
+
+// The small link button shows for an actionable onClick in controls / expand mode, but is
+// hidden in redirect mode (the whole surface is the link) and absent with no actionable onClick.
+- (void)testPiPLinkButtonVisibilityPerMode {
+    NSDictionary *urlClick = @{ @"type": @"url", @"ios": @"https://x.com" };
+    XCTAssertNotNil([[self pipControlsWithOnTap:@"controls" onClick:urlClick] valueForKey:@"deeplinkButton"]);
+    XCTAssertNotNil([[self pipControlsWithOnTap:@"expand" onClick:urlClick] valueForKey:@"deeplinkButton"]);
+    XCTAssertNil([[self pipControlsWithOnTap:@"redirect" onClick:urlClick] valueForKey:@"deeplinkButton"]);
+    XCTAssertNil([[self pipControlsWithOnTap:@"controls" onClick:@{ @"type": @"close" }] valueForKey:@"deeplinkButton"]);
+}
+
+- (CTPiPControlsView *)pipControlsWithOnTap:(NSString *)onTap controls:(NSDictionary *)controls {
+    CTPiPConfigModel *config = [CTPiPConfigModel modelFromJSON:@{ @"onTap": onTap, @"controls": controls }];
+    return [[CTPiPControlsView alloc] initWithConfig:config isVideoType:NO];
+}
+
+// The expand/collapse button shows when controls.expandCollapse is ticked in controls / redirect
+// mode, but is hidden in expand mode — a tap anywhere on the PiP already expands/collapses it.
+// The dashboard still sends expandCollapse: true in expand mode so SDKs that predate onTap keep
+// the expand button as their only way to expand.
+- (void)testPiPExpandButtonHiddenInExpandMode {
+    NSDictionary *ticked = @{ @"expandCollapse": @YES };
+    XCTAssertNotNil([[self pipControlsWithOnTap:@"controls" controls:ticked] valueForKey:@"expandCollapseButton"]);
+    XCTAssertNotNil([[self pipControlsWithOnTap:@"redirect" controls:ticked] valueForKey:@"expandCollapseButton"]);
+    XCTAssertNil([[self pipControlsWithOnTap:@"expand" controls:ticked] valueForKey:@"expandCollapseButton"]);
+    // Not ticked: no expand button in any mode, as before.
+    for (NSString *mode in @[@"controls", @"redirect", @"expand"]) {
+        XCTAssertNil([[self pipControlsWithOnTap:mode controls:@{}] valueForKey:@"expandCollapseButton"], @"%@", mode);
+    }
+}
+
+// In redirect mode with an actionable onClick the whole CTA overlay is exposed to VoiceOver as
+// a button carrying the c2a. A non-actionable redirect, and controls mode, leave it silent.
+- (void)testPiPRedirectOverlayIsAccessibilityButton {
+    CTPiPContainerView *redirect = [self pipContainerWithOnTap:@"redirect"
+                                                        onClick:@{ @"type": @"url", @"ios": @"https://x.com", @"c2a": @"Shop now" }];
+    CTPiPCTAOverlayView *overlay = [redirect valueForKey:@"ctaOverlay"];
+    XCTAssertTrue(overlay.isAccessibilityElement);
+    XCTAssertTrue((overlay.accessibilityTraits & UIAccessibilityTraitButton) != 0);
+    XCTAssertEqualObjects(overlay.accessibilityLabel, @"Shop now");
+
+    CTPiPContainerView *noAction = [self pipContainerWithOnTap:@"redirect" onClick:@{ @"type": @"close" }];
+    XCTAssertFalse(((CTPiPCTAOverlayView *)[noAction valueForKey:@"ctaOverlay"]).isAccessibilityElement);
+
+    CTPiPContainerView *controls = [self pipContainerWithOnTap:@"controls"
+                                                        onClick:@{ @"type": @"url", @"ios": @"https://x.com" }];
+    XCTAssertFalse(((CTPiPCTAOverlayView *)[controls valueForKey:@"ctaOverlay"]).isAccessibilityElement);
+}
+
+// In expand mode the expand/collapse button is hidden, so the CTA overlay itself must be the
+// VoiceOver-operable expand/collapse control, labelled for the collapsed starting state.
+- (void)testPiPExpandOverlayIsAccessibilityButton {
+    CTPiPContainerView *expand = [self pipContainerWithOnTap:@"expand" onClick:nil];
+    CTPiPCTAOverlayView *overlay = [expand valueForKey:@"ctaOverlay"];
+    XCTAssertTrue(overlay.isAccessibilityElement);
+    XCTAssertTrue((overlay.accessibilityTraits & UIAccessibilityTraitButton) != 0);
+    XCTAssertEqualObjects(overlay.accessibilityLabel, @"Expand");
+
+    // Activating the overlay as VoiceOver would flips the state and re-labels the button
+    // to the next action, so the label always names what a double-tap will do.
+    [overlay accessibilityActivate];
+    XCTAssertEqualObjects(overlay.accessibilityLabel, @"Collapse");
+    [overlay accessibilityActivate];
+    XCTAssertEqualObjects(overlay.accessibilityLabel, @"Expand");
+}
+
+// A missing c2a falls back to a generic label so VoiceOver still announces the button.
+- (void)testPiPRedirectOverlayLabelFallsBackWhenNoC2A {
+    CTPiPContainerView *redirect = [self pipContainerWithOnTap:@"redirect"
+                                                        onClick:@{ @"type": @"url", @"ios": @"https://x.com" }];
+    CTPiPCTAOverlayView *overlay = [redirect valueForKey:@"ctaOverlay"];
+    XCTAssertTrue(overlay.isAccessibilityElement);
+    XCTAssertEqualObjects(overlay.accessibilityLabel, @"Open");
+}
+
+// The page-switch monitor compares the source screen against the current top-most controller,
+// so the walk must follow navigation pushes, tab selection and modal presentation.
+- (void)testPiPTopMostViewControllerWalk {
+    CTInAppNotification *notification = [[CTInAppNotification alloc] initWithJSON:@{ @"ti": @1 }];
+    CTPiPWindowController *controller = [[CTPiPWindowController alloc] initWithNotification:notification];
+
+    XCTAssertNil([controller topMostViewControllerFrom:nil]);
+
+    UIViewController *plain = [UIViewController new];
+    XCTAssertEqualObjects([controller topMostViewControllerFrom:plain], plain);
+
+    UIViewController *root = [UIViewController new];
+    UIViewController *pushed = [UIViewController new];
+    UINavigationController *nav = [UINavigationController new];
+    nav.viewControllers = @[root, pushed];
+    XCTAssertEqualObjects([controller topMostViewControllerFrom:nav], pushed);
+
+    UIViewController *tabA = [UIViewController new];
+    UIViewController *tabB = [UIViewController new];
+    UITabBarController *tab = [UITabBarController new];
+    tab.viewControllers = @[tabA, tabB];
+    tab.selectedIndex = 1;
+    XCTAssertEqualObjects([controller topMostViewControllerFrom:tab], tabB);
+
+    // A modally presented controller is the top-most, even over a tab base.
+    id baseMock = OCMPartialMock(tabA);
+    OCMStub([baseMock presentedViewController]).andReturn(plain);
+    tab.selectedIndex = 0;
+    XCTAssertEqualObjects([controller topMostViewControllerFrom:tab], plain);
+    [baseMock stopMocking];
 }
 
 @end
