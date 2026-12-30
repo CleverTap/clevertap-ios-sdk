@@ -119,6 +119,31 @@
     return color;
 }
 
++ (UIFont *)ct_scaledFont:(UIFont *)font forTextStyle:(UIFontTextStyle)textStyle compatibleWithTraitCollection:(UITraitCollection *)traitCollection {
+    UIFontMetrics *metrics = [UIFontMetrics metricsForTextStyle:textStyle];
+    CGFloat maximumPointSize = font.pointSize * CLTAP_MAX_TEXT_SCALE;
+    if (!traitCollection) {
+        return [metrics scaledFontForFont:font maximumPointSize:maximumPointSize];
+    }
+    return [metrics scaledFontForFont:font maximumPointSize:maximumPointSize compatibleWithTraitCollection:traitCollection];
+}
+
++ (void)ct_applyScaledFontToLabel:(UILabel *)label forTextStyle:(UIFontTextStyle)textStyle {
+    if (!label.font) {
+        return;
+    }
+    label.font = [self ct_scaledFont:label.font forTextStyle:textStyle compatibleWithTraitCollection:nil];
+    label.adjustsFontForContentSizeCategory = YES;
+}
+
++ (CGFloat)ct_textScaleCompatibleWithTraitCollection:(UITraitCollection *)traitCollection {
+    UITraitCollection *defaultSize = [UITraitCollection traitCollectionWithPreferredContentSizeCategory:UIContentSizeCategoryLarge];
+    CGFloat defaultBodySize = [UIFont preferredFontForTextStyle:UIFontTextStyleBody compatibleWithTraitCollection:defaultSize].pointSize;
+    UIFont *base = [UIFont systemFontOfSize:defaultBodySize];
+    UIFont *scaled = [self ct_scaledFont:base forTextStyle:UIFontTextStyleBody compatibleWithTraitCollection:traitCollection];
+    return scaled.pointSize / base.pointSize;
+}
+
 + (BOOL)runningInsideAppExtension {
     return [[self class] getSharedApplication] == nil;
 }

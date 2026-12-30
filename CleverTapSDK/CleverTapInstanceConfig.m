@@ -31,6 +31,7 @@
     [coder encodeBool:_enableFileProtection forKey:@"enableFileProtection"];
     [coder encodeObject:_handshakeDomain forKey:@"handshakeDomain"];
     [coder encodeBool: _encryptionInTransitEnabled forKey:@"encryptionInTransitEnabled"];
+    [coder encodeBool:_inAppFontScaleEnabled forKey:@"inAppFontScaleEnabled"];
 }
 
 - (nullable instancetype)initWithCoder:(nonnull NSCoder *)coder {
@@ -58,6 +59,7 @@
         _enableFileProtection = [coder decodeBoolForKey:@"enableFileProtection"];
         _handshakeDomain = [coder decodeObjectForKey:@"handshakeDomain"];
         _encryptionInTransitEnabled = [coder decodeBoolForKey:@"encryptionInTransitEnabled"];
+        _inAppFontScaleEnabled = [coder containsValueForKey:@"inAppFontScaleEnabled"] ? [coder decodeBoolForKey:@"inAppFontScaleEnabled"] : YES;
     }
     return self;
 }
@@ -209,6 +211,7 @@
     copy.cryptManager = self.cryptManager;
     copy.enableFileProtection = self.enableFileProtection;
     copy.handshakeDomain = self.handshakeDomain;
+    copy.inAppFontScaleEnabled = self.inAppFontScaleEnabled;
     return copy;
 }
 
@@ -234,6 +237,7 @@
     _enableFileProtection = isDefault ? plist.enableFileProtection : NO;
     _handshakeDomain = isDefault ? plist.handshakeDomain : nil;
     _encryptionInTransitEnabled = isDefault ? plist.encryptionInTransitEnabled : NO;
+    _inAppFontScaleEnabled = isDefault ? plist.inAppFontScaleEnabled : YES;
     
     // Initialise cryptManager with 0 encryption level for custom instance also.
     _cryptManager = [[CTEncryptionManager alloc] initWithAccountID:_accountId encryptionLevel:_encryptionLevel isDefaultInstance:isDefault];

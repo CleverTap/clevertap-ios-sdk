@@ -53,6 +53,7 @@
                                     <color key="backgroundColor" white="0.0" alpha="0.0" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
                                     <constraints>
                                         <constraint firstItem="vHd-8a-U9v" firstAttribute="leading" relation="lessThanOrEqual" secondItem="0M4-1U-WwI" secondAttribute="leading" constant="30" id="CBc-JN-qyB"/>
+                                        <constraint firstItem="vHd-8a-U9v" firstAttribute="leading" relation="greaterThanOrEqual" secondItem="0M4-1U-WwI" secondAttribute="leading" priority="999" constant="10" id="8WK-4s-H3g"/>
                                         <constraint firstItem="vHd-8a-U9v" firstAttribute="top" secondItem="0M4-1U-WwI" secondAttribute="top" id="P3P-yE-fGh"/>
                                         <constraint firstAttribute="bottom" secondItem="vHd-8a-U9v" secondAttribute="bottom" id="WPU-AB-cyw"/>
                                         <constraint firstAttribute="trailing" secondItem="vHd-8a-U9v" secondAttribute="trailing" id="hTX-y8-4Jq"/>

@@ -47,6 +47,7 @@
 @property (nonatomic, readwrite) BOOL darkenScreen;
 @property (nonatomic, readwrite) BOOL tapOutsideDismiss;
 @property (nonatomic, readwrite) BOOL swipeToDismiss;
+@property (nonatomic, readwrite) CTInAppSafeAreaMode safeArea;
 @property (nonatomic, readwrite) BOOL excludeFromCaps;
 @property (nonatomic, readwrite) int maxPerSession;
 @property (nonatomic, readwrite) int totalLifetimeCount;
@@ -106,6 +107,19 @@
             self.tapOutsideDismiss = [tapOutside isKindOfClass:[NSNumber class]] ? [tapOutside boolValue] : YES;
             id swipeDismiss = jsonObject[CLTAP_INAPP_SWIPE_TO_DISMISS];
             self.swipeToDismiss = [swipeDismiss isKindOfClass:[NSNumber class]] ? [swipeDismiss boolValue] : YES;
+            // Anything this version does not know - key missing, null, or a
+            // mode added later - falls back to content, which is how creatives
+            // authored before the key behave.
+            self.safeArea = CTInAppSafeAreaModeContent;
+            id safeArea = jsonObject[CLTAP_INAPP_SAFE_AREA];
+            if ([safeArea isKindOfClass:[NSString class]]) {
+                NSString *mode = [(NSString *)safeArea lowercaseString];
+                if ([mode isEqualToString:CLTAP_INAPP_SAFE_AREA_FULL]) {
+                    self.safeArea = CTInAppSafeAreaModeFull;
+                } else if ([mode isEqualToString:CLTAP_INAPP_SAFE_AREA_NONE]) {
+                    self.safeArea = CTInAppSafeAreaModeNone;
+                }
+            }
             NSString *inAppId = [CTInAppNotification inAppId:jsonObject];
             if (inAppId) {
                 self.Id = inAppId;

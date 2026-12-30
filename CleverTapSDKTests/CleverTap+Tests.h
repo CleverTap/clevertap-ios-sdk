@@ -1,6 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <CleverTapSDK/CleverTap.h>
-#import "CTValidationResult.h"
+@class CTValidationResult;
 #import "CleverTapInstanceConfig.h"
 #import "CTDeviceInfo.h"
 #import "CleverTapInternal.h"
@@ -38,6 +38,10 @@
 - (id)getProperty:(NSString *)propertyName;
 - (void)flushQueue;
 - (void)clearQueue;
+- (void)scheduleQueueFlush;
+- (void)sendQueues;
+- (void)applicationDidEnterBackground:(NSNotification *)notification;
+- (void)persistOrClearQueues;
 
 // Timestamp bookkeeping helpers
 - (void)setLastRequestTimestamp:(double)ts;

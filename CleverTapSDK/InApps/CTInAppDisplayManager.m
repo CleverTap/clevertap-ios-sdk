@@ -17,7 +17,6 @@
 #import "CTInAppFCManager.h"
 #import "CTDeviceInfo.h"
 #import "CTEventBuilder.h"
-#import "CTValidationResult.h"
 #import "CTUtils.h"
 #import "CTUIUtils.h"
 #import "CleverTapURLDelegate.h"
@@ -691,6 +690,7 @@ static NSMutableArray<NSArray *> *pendingNotifications;
         currentlyDisplayingNotification = notification;
         CleverTapLogDebug(self.config.logLevel, @"%@: Will show new InApp: %@", self, notification.campaignId);
         controller.delegate = self;
+        controller.textScalingEnabled = self.config.inAppFontScaleEnabled;
         if (notification.inAppType == CTInAppTypeHTML) {
             [controller loadViewIfNeeded];
         }

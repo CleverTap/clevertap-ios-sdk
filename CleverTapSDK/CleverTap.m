@@ -21,8 +21,6 @@
 #import "CleverTapInstanceConfigPrivate.h"
 #import "CleverTapPushNotificationDelegate.h"
 #import "CleverTapInAppNotificationDelegate.h"
-#import "CTValidationResult.h"
-#import "CTValidationResultStack.h"
 #import "CTIdentityRepoFactory.h"
 #import "CTLoginInfoProvider.h"
 #import "CTDispatchQueueManager.h"
@@ -30,7 +28,6 @@
 #if __has_include("CTImpressionManager.h")
 #import "CTImpressionManager.h"
 #endif
-#import "CTFileDownloader.h"
 #import "CTCryptMigrator.h"
 
 #if !defined(CLEVERTAP_TVOS)
@@ -117,7 +114,6 @@ static NSArray *sslCertNames;
 #endif
 
 #import "CTValidationConfig.h"
-#import "CTDataFlattener.h"
 static const void *const kQueueKey = &kQueueKey;
 static const void *const kNotificationQueueKey = &kNotificationQueueKey;
 static NSMutableDictionary *auxiliarySdkVersions;
@@ -756,7 +752,6 @@ static BOOL sharedInstanceErrorLogged;
 - (void)addObservers {
     NSNotificationCenter *notificationCenter = [NSNotificationCenter defaultCenter];
     [notificationCenter addObserver:self selector:@selector(applicationWillTerminate:) name:UIApplicationWillTerminateNotification object:nil];
-    [notificationCenter addObserver:self selector:@selector(applicationWillResignActive:) name:UIApplicationWillResignActiveNotification object:nil];
     [notificationCenter addObserver:self selector:@selector(applicationDidBecomeActive:) name:UIApplicationDidBecomeActiveNotification object:nil];
     [notificationCenter addObserver:self selector:@selector(applicationDidEnterBackground:) name:UIApplicationDidEnterBackgroundNotification object:nil];
     [notificationCenter addObserver:self selector:@selector(applicationWillEnterForeground:) name:UIApplicationWillEnterForegroundNotification object:nil];
@@ -1157,11 +1152,6 @@ static BOOL sharedInstanceErrorLogged;
 #endif
 }
 
-- (void)applicationWillResignActive:(NSNotification *)notification {
-    if ([self isMuted]) return;
-    [self flushQueue];
-}
-
 - (void)applicationDidEnterBackground:(NSNotification *)notification {
     CleverTapLogInternal(self.config.logLevel, @"%@: applicationDidEnterBackground", self);
     [self _appEnteredBackground];
@@ -1173,12 +1163,19 @@ static BOOL sharedInstanceErrorLogged;
 
 - (void)applicationWillTerminate:(NSNotification *)notification {
     UIApplication *application = [CTUIUtils getSharedApplication];
-    UIBackgroundTaskIdentifier __block backgroundTask;
+    UIBackgroundTaskIdentifier __block backgroundTask = UIBackgroundTaskInvalid;
+    NSObject *backgroundTaskLock = [[NSObject alloc] init];
     
     void (^finishTaskHandler)(void) = ^(){
         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-            [application endBackgroundTask:backgroundTask];
-            backgroundTask = UIBackgroundTaskInvalid;
+            UIBackgroundTaskIdentifier taskToEnd;
+            @synchronized (backgroundTaskLock) {
+                taskToEnd = backgroundTask;
+                backgroundTask = UIBackgroundTaskInvalid;
+            }
+            if (taskToEnd != UIBackgroundTaskInvalid) {
+                [application endBackgroundTask:taskToEnd];
+            }
         });
     };
     // Start background task to make sure it runs when the app is in background.
@@ -1262,30 +1259,42 @@ static BOOL sharedInstanceErrorLogged;
 #endif
     
     UIApplication *application = [CTUIUtils getSharedApplication];
-    UIBackgroundTaskIdentifier __block backgroundTask;
+    UIBackgroundTaskIdentifier __block backgroundTask = UIBackgroundTaskInvalid;
+    NSObject *backgroundTaskLock = [[NSObject alloc] init];
     
     void (^finishTaskHandler)(void) = ^(){
         dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-            [application endBackgroundTask:backgroundTask];
-            backgroundTask = UIBackgroundTaskInvalid;
+            UIBackgroundTaskIdentifier taskToEnd;
+            @synchronized (backgroundTaskLock) {
+                taskToEnd = backgroundTask;
+                backgroundTask = UIBackgroundTaskInvalid;
+            }
+            if (taskToEnd != UIBackgroundTaskInvalid) {
+                [application endBackgroundTask:taskToEnd];
+            }
         });
     };
     // Start background task to make sure it runs when the app is in background.
     backgroundTask = [application beginBackgroundTaskWithExpirationHandler:finishTaskHandler];
     
-    @try {
-        [self.dispatchQueueManager runSerialAsync:^{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        @try {
             if (![self isMuted]) {
-                [self persistOrClearQueues];
+                [self flushQueue];
             }
-            [self.sessionManager updateSessionTime:(long) [[NSDate date] timeIntervalSince1970]];
+            [self.dispatchQueueManager runSerialAsync:^{
+                if (![self isMuted]) {
+                    [self persistOrClearQueues];
+                }
+                [self.sessionManager updateSessionTime:(long) [[NSDate date] timeIntervalSince1970]];
+                finishTaskHandler();
+            }];
+        }
+        @catch (NSException *exception) {
+            CleverTapLogDebug(self.config.logLevel, @"%@: Exception caught: %@", self, [exception reason]);
             finishTaskHandler();
-        }];
-    }
-    @catch (NSException *exception) {
-        CleverTapLogDebug(self.config.logLevel, @"%@: Exception caught: %@", self, [exception reason]);
-        finishTaskHandler();
-    }
+        }
+    });
 }
 
 - (void)recordAppLaunched:(NSString *)caller {
@@ -2309,13 +2318,31 @@ static BOOL sharedInstanceErrorLogged;
     });
 }
 
+- (void)cancelDelayedQueueFlush {
+    // On main, after any scheduleQueueFlush blocks already queued there.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(flushQueue) object:nil];
+    });
+}
+
 - (void)flushQueue {
     [self.domainFactory runSerialAsyncEnsureHandshake:nil];
     [self.dispatchQueueManager runSerialAsync:^{
+        // Cancel the pending delayed flush before the send, so a failed send keeps its retry.
+        // Skip it with no domain, so the delayed flush can retry the handshake.
+        BOOL cancelledDelayedFlush = (self.domainFactory.redirectDomain != nil);
+        if (cancelledDelayedFlush) {
+            [self cancelDelayedQueueFlush];
+        }
         if ([self isMuted]) {
             [self clearQueues];
         } else {
             [self sendQueues];
+        }
+        // The send cleared the domain with events left, so put the delayed flush back.
+        if (cancelledDelayedFlush && !self.domainFactory.redirectDomain &&
+            (self.eventsQueue.count > 0 || self.profileQueue.count > 0 || self.notificationsQueue.count > 0)) {
+            [self scheduleQueueFlush];
         }
     }];
 }
@@ -3696,6 +3723,7 @@ static BOOL sharedInstanceErrorLogged;
 #endif
 
         [[self delegateManager] notifyDelegatesDeviceIdWillChange];
+        [self clearQueue];
         
         // clear ARP and other context for the old user
         [self clearUserContext];

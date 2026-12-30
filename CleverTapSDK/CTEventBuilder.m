@@ -1,6 +1,5 @@
 #import <UIKit/UIKit.h>
 #import "CTEventBuilder.h"
-#import "CTValidationResult.h"
 #import "CTConstants.h"
 #import "CTPreferences.h"
 #import "CTUtils.h"
@@ -13,7 +12,6 @@
 #import "CTValidationConfig.h"
 #import "CTEventNameValidator.h"
 #import "CTPropertyKeyValidator.h"
-#import "CTValidationResultStack.h"
 
 @implementation CTEventBuilder
 static CTEventNameValidator *_eventKeyValidator;

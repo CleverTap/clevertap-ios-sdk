@@ -17,7 +17,6 @@
 #import "CTProfileBuilder.h"
 #import "CTEventDatabase.h"
 #import "CTProfileChangeTracker.h"
-#import "CTNestedJsonBuilder.h"
 
 static const void *const kProfileBackgroundQueueKey = &kProfileBackgroundQueueKey;
 static const double kProfilePersistenceIntervalSeconds = 30.f;

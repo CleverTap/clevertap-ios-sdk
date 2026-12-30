@@ -13,7 +13,7 @@
 #import "CleverTap.h"
 #import "CTPushPrimerManager.h"
 #import "CTInAppStore.h"
-#import "CTFileDownloader.h"
+@class CTFileDownloader;
 #import "CTCustomTemplatesManager.h"
 #import "CTSwitchUserDelegate.h"
 

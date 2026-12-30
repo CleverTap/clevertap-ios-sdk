@@ -85,6 +85,7 @@
                                         <constraint firstAttribute="bottom" secondItem="2j3-ZZ-HfF" secondAttribute="bottom" id="I4M-VG-om3"/>
                                         <constraint firstItem="2j3-ZZ-HfF" firstAttribute="top" secondItem="ekX-v2-tp0" secondAttribute="top" id="Len-5R-tyx"/>
                                         <constraint firstItem="2j3-ZZ-HfF" firstAttribute="leading" relation="lessThanOrEqual" secondItem="ekX-v2-tp0" secondAttribute="leading" constant="30" id="bSD-uc-9Wj"/>
+                                        <constraint firstItem="2j3-ZZ-HfF" firstAttribute="leading" relation="greaterThanOrEqual" secondItem="ekX-v2-tp0" secondAttribute="leading" priority="999" constant="10" id="28q-pC-zFt"/>
                                     </constraints>
                                 </view>
                             </subviews>

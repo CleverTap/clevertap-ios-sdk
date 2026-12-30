@@ -8,6 +8,7 @@
 #import <Foundation/Foundation.h>
 #import "CTLocalDataStore.h"
 #import "CTProfileOperationType.h"
+#import "CTProfileOperationUtils.h"
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -77,11 +78,6 @@ typedef void (^CTProfileRecursiveBlock)(NSMutableDictionary *target,
 @end
 
 #pragma mark - Utility Classes
-
-@interface CTProfileOperationUtils : NSObject
-+ (BOOL)isDeleteMarker:(id)value;
-+ (id)processDatePrefixes:(id)value;
-@end
 
 @interface CTArrayMergeUtils : NSObject
 + (NSArray *)copyArray:(NSArray *)array;

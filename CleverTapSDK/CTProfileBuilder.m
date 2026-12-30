@@ -1,5 +1,4 @@
 #import "CTProfileBuilder.h"
-#import "CTValidationResult.h"
 #import "CTConstants.h"
 #import "CTPreferences.h"
 #import "CTKnownProfileFields.h"

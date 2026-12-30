@@ -10,7 +10,12 @@
 #import "CTLegacyIdentityRepo.h"
 #import "CTFlexibleIdentityRepo.h"
 #import "CTLoginInfoProvider.h"
-#import "CTValidationResultStack.h"
+// CTValidationResultStack is Swift now; its  interface comes from the generated header.
+#if __has_include(<CleverTapSDK/CleverTapSDK-Swift.h>)
+#import <CleverTapSDK/CleverTapSDK-Swift.h>
+#elif __has_include("CleverTapSDK-Swift.h")
+#import "CleverTapSDK-Swift.h"
+#endif
 #import "CTDeviceInfo.h"
 #import "CleverTapInstanceConfig.h"
 
@@ -28,7 +33,7 @@
     self.config = [[CleverTapInstanceConfig alloc] initWithAccountId:@"idRepoFactoryTestAcct"
                                                         accountToken:@"testToken"];
     self.deviceInfo = [[CTDeviceInfo alloc] initWithConfig:self.config andCleverTapID:nil];
-    self.validationResultStack = [[CTValidationResultStack alloc] init];
+    self.validationResultStack = [[CTValidationResultStack alloc] initWithConfig:self.config];
     // Used to manipulate cached state before calling the factory
     self.loginInfoProvider = [[CTLoginInfoProvider alloc] initWithDeviceInfo:self.deviceInfo
                                                                       config:self.config];

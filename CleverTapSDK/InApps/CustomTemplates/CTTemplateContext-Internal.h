@@ -13,7 +13,7 @@
 #import "CTCustomTemplate.h"
 #import "CTTemplateContext.h"
 #import "CTInAppNotificationDisplayDelegate.h"
-#import "CTFileDownloader.h"
+@class CTFileDownloader;
 
 @protocol CTTemplateContextDismissDelegate <NSObject>
 
