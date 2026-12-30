@@ -1,6 +1,33 @@
 # Change Log
 All notable changes to this project will be documented in this file.
 
+### [Version 7.9.3](https://github.com/CleverTap/clevertap-ios-sdk/releases/tag/7.9.3) (December 30, 2026)
+#### Added
+- **Advanced In-App Builder Full Screen:** Adds support for full screen Advanced In-App Builder In-Apps that draw edge to edge, behind the status bar and the home indicator.
+    * The `safeArea` setting controls how the In-App handles the status bar and the home indicator:
+        * `content` (default): The background fills the whole screen. If an element would sit under the status bar, the SDK moves the elements down to clear it.
+        * `full`: The In-App fills the whole screen and the SDK does not move anything. The creative handles the status bar and home indicator areas itself.
+        * `none`: The In-App stays inside the safe areas, so it does not cover the status bar or the home indicator. This applies in portrait only.
+- **PiP In-App Enhancements:** Adds configurable tap behaviour for Picture-in-Picture (PiP) In-Apps. A tap on the PiP can show or hide its controls, perform its click action, or expand and collapse it.
+    * Adds an option to close the PiP automatically when the user navigates away from the screen it was shown on, and tracks this dismissal as a `Notification Clicked` event.
+    * **Note:** Closing the PiP on navigation does not work in some cases, such as SwiftUI in-place navigation, split view, custom views, and hybrid apps like Flutter and React Native. In these cases, call the existing `dismissPipInApp()` method to close the PiP In-App when your app's screen changes.
+- **Live Activity Broadcast (iOS 18+):** Adds an integration guide and a `SwiftStarter` sample for broadcast Live Activities, where a single push to an APNs broadcast channel updates the same Live Activity on every subscribed device. Broadcast uses the existing Live Activity APIs, so no new SDK methods are required.
+    * See [docs/LiveActivityBroadcast.md](docs/LiveActivityBroadcast.md) for the integration guide.
+- **Text Scaling up to 2x:** In-App text now scales with the device text size, up to 2x of its default size.
+    * Cover, Interstitial, Half-Interstitial, Header and Footer In-Apps cap the title, message and button text at 2x. Button titles are truncated with "..." instead of shrinking to fit.
+    * Custom HTML In-Apps receive the text scale through the `--ct-font-scale` CSS variable and a root `font-size`, so text sized in `rem` or `em` scales with the device text size. An open HTML In-App updates when the device text size changes.
+    * Adds an option to turn off In-App text scaling with the `CleverTapInAppFontScaleEnabled` key in Info.plist (set it to `NO`), or with the `inAppFontScaleEnabled` property on `CleverTapInstanceConfig` for additional instances. Text scaling is enabled by default.
+    * **Note:** When text scaling is turned off, native In-Apps keep their default text size. Previously, they scaled with the device text size without a cap. Advanced In-App Builder In-Apps are not scaled yet.
+
+#### Changed
+- The SDK now also tries to send queued events when the app moves to the background. If the device is offline, they stay queued and are sent later.
+- Migrates the internal file download, validation and nested data handling classes from Objective-C to Swift.
+
+#### Fixed
+- Fixes a potential crash at `CTVariables varsPayload` that could occur while syncing variables when variables were defined or updated at the same time.
+- Fixes a bug where the Live Activity token unregister was sent twice per activity, and for activities that never registered a token.
+- Fixes a bug where the previous user's Live Activity Ended event and token unregister were sent with the new user's identity on `onUserLogin`.
+
 ### [Version 7.9.2](https://github.com/CleverTap/clevertap-ios-sdk/releases/tag/7.9.2) (December 1, 2026)
 #### Changed
 - Advanced In-App Builder Interstitial (center) draws their overlay edge to edge, behind the status bar and the home indicator.
